@@ -1,0 +1,9 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="1024" height="1024" rx="224" fill="#166534"/>
+  <!-- Minimalist Cloche / Culinary Dome -->
+  <path d="M512 248C536.3 248 556 267.7 556 292C556 300.6 553.5 308.6 549.2 315.4C687.2 332.9 794 450.7 794 593.5V622H230V593.5C230 450.7 336.8 332.9 474.8 315.4C470.5 308.6 468 300.6 468 292C468 267.7 487.7 248 512 248Z" fill="#FFFFFF"/>
+  <!-- Inner subtle smile / curve on dome -->
+  <path d="M324 548C335 454 415 382 512 382" stroke="#166534" stroke-width="28" stroke-linecap="round"/>
+  <!-- Serving Tray Base -->
+  <rect x="176" y="676" width="672" height="58" rx="29" fill="#FFFFFF"/>
+</svg>

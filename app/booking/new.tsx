@@ -10,24 +10,29 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Chip, DuBadge, DuButton, DuCard, SmartImage } from '@/src/components/ui/Primitives';
-import { ALLERGY_OPTIONS, BOOKING_ADDONS, DEMO_LOCATIONS } from '@/src/data/seed';
+import {
+  Button,
+  Chip,
+  CleanImage,
+  Divider,
+  StatusPill,
+} from '@/src/components/ui/CleanPrimitives';
+import { ALLERGY_OPTIONS, BOOKING_ADDONS } from '@/src/data/seed';
 import { calculateBookingPrice, validateCoupon } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
-import { BookingAddon, Coupon, IngredientProvider, PaymentMethod } from '@/src/types/duchef';
+import { Booking, BookingAddon, Coupon, IngredientProvider, PaymentMethod } from '@/src/types/duchef';
 
-const TIME_SLOTS = ['12:00', '13:00', '19:00', '19:30', '20:00', '20:30', '21:00'];
-
-const STEP_LABELS = [
-  '1-2 · Profissional & Serviço',
-  '3-5 · Data, Convidados & Local',
-  '6-8 · Cardápio & Ingredientes',
-  '9 · Personalização',
-  '10-13 · Orçamento & Confirmação',
+const STEPS = [
+  '1. Sua experiência',
+  '2. Cardápio',
+  '3. Revisão',
+  '4. Confirmação',
 ];
 
-export default function NewBookingWizardScreen() {
+const TIME_SLOTS = ['12:00', '13:00', '19:30', '20:00', '20:30'];
+
+export default function BookingFourStepWizard() {
   const params = useLocalSearchParams<{
     chefId?: string;
     menuId?: string;
@@ -40,10 +45,12 @@ export default function NewBookingWizardScreen() {
   const {
     palette,
     chefs,
+    dishes,
     coupons,
     userProfile,
     platformSettings,
     createBooking,
+    ensureConversationWithChef,
     showToast,
   } = useDuChef();
 
@@ -56,26 +63,44 @@ export default function NewBookingWizardScreen() {
   const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? 'chef-1');
   const chef = approvedChefs.find((c) => c.id === chefId) ?? approvedChefs[0];
 
-  const [serviceType, setServiceType] = useState(
-    params.service ?? chef?.services[0] ?? 'Jantar Privado Completo'
-  );
-  const [date, setDate] = useState(params.date ?? chef?.availableDates[0] ?? '2026-12-05');
+  // Etapa 1 — Sua experiência
+  const [serviceType, setServiceType] = useState(params.service ?? chef.services[0]);
+  const [date, setDate] = useState(params.date ?? chef.availableDates[0] ?? '2026-12-05');
   const [time, setTime] = useState('20:00');
   const [guests, setGuests] = useState(Math.max(2, parseInt(params.guests ?? '6', 10) || 6));
   const [address, setAddress] = useState(userProfile.address);
 
-  const [menuId, setMenuId] = useState(params.menuId ?? chef?.menus[0]?.id ?? '');
-  const selectedMenu = chef?.menus.find((m) => m.id === menuId) ?? chef?.menus[0];
+  // Etapa 2 — Cardápio
+  const [menuId, setMenuId] = useState(params.menuId ?? chef.menus[0].id);
+  const selectedMenu = chef.menus.find((m) => m.id === menuId) ?? chef.menus[0];
+  const chefDishes = useMemo(() => dishes.filter((d) => d.chefId === chef.id), [dishes, chef.id]);
+  const [selectedDishIds, setSelectedDishIds] = useState<string[]>(() =>
+    chefDishes.map((d) => d.id)
+  );
 
+  const handleSelectChef = (nextId: string) => {
+    if (nextId === chef.id) return;
+    const nextChef = approvedChefs.find((c) => c.id === nextId);
+    if (!nextChef) return;
+    setChefId(nextId);
+    setServiceType(nextChef.services[0] ?? 'Chef em casa');
+    setDate(nextChef.availableDates[0] ?? '2026-12-05');
+    setMenuId(nextChef.menus[0]?.id ?? '');
+    setSelectedDishIds(dishes.filter((d) => d.chefId === nextId).map((d) => d.id));
+  };
   const [allergies, setAllergies] = useState<string[]>([]);
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [ingredientProvider, setIngredientProvider] = useState<IngredientProvider>('chef');
   const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>([]);
 
-  const [couponInput, setCouponInput] = useState('');
+  // Etapa 3 — Revisão & Cupons
+  const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
-  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [couponMessage, setCouponMessage] = useState<string | null>(null);
+
+  // Etapa 4 — Confirmação
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cartao_simulado');
+  const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
 
   const selectedAddons: BookingAddon[] = useMemo(
     () =>
@@ -90,24 +115,20 @@ export default function NewBookingWizardScreen() {
   const pricing = useMemo(
     () =>
       calculateBookingPrice({
-        pricePerGuest: selectedMenu?.pricePerGuest ?? chef?.startingPrice ?? 125,
+        pricePerGuest: selectedMenu.pricePerGuest,
         guests,
         ingredientProvider,
         addons: selectedAddons,
         coupon: appliedCoupon,
         commissionPercent: platformSettings.commissionPercent,
       }),
-    [selectedMenu, chef, guests, ingredientProvider, selectedAddons, appliedCoupon, platformSettings.commissionPercent]
+    [selectedMenu, guests, ingredientProvider, selectedAddons, appliedCoupon, platformSettings.commissionPercent]
   );
 
-  const handleSelectChef = (newChefId: string) => {
-    setChefId(newChefId);
-    const nextChef = approvedChefs.find((c) => c.id === newChefId);
-    if (nextChef) {
-      setServiceType(nextChef.services[0] ?? 'Jantar Privado Completo');
-      setMenuId(nextChef.menus[0]?.id ?? '');
-      setDate(nextChef.availableDates[0] ?? '2026-12-05');
-    }
+  const toggleDish = (id: string) => {
+    setSelectedDishIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   };
 
   const toggleAllergy = (a: string) => {
@@ -121,25 +142,24 @@ export default function NewBookingWizardScreen() {
   };
 
   const handleApplyCoupon = (codeOverride?: string) => {
-    const codeToTry = codeOverride ?? couponInput;
-    if (codeOverride) setCouponInput(codeOverride);
-    const res = validateCoupon(codeToTry, coupons, pricing.subtotalBeforeFee);
+    const raw = codeOverride ?? couponCode;
+    if (codeOverride) setCouponCode(codeOverride);
+    const res = validateCoupon(raw, coupons, pricing.subtotalBeforeFee);
     if (res.valid && res.coupon) {
       setAppliedCoupon(res.coupon);
-      setCouponFeedback({ ok: true, msg: res.message });
-      showToast('Cupom aplicado!', res.message);
+      setCouponMessage(res.message);
+      showToast('Desconto aplicado', res.message);
     } else {
       setAppliedCoupon(null);
-      setCouponFeedback({ ok: false, msg: res.message });
-      showToast('Cupom não aplicado', res.message, 'warning');
+      setCouponMessage(res.message);
+      showToast('Cupom inválido', res.message, 'warning');
     }
   };
 
-  const handleConfirm = () => {
-    if (!chef || !selectedMenu) return;
+  const handleConfirmBooking = () => {
     if (!address.trim()) {
-      showToast('Endereço obrigatório', 'Informe o endereço do evento para continuar.', 'error');
-      setStep(1);
+      showToast('Informe o endereço', 'O endereço é obrigatório para o atendimento.', 'error');
+      setStep(0);
       return;
     }
     const created = createBooking({
@@ -148,6 +168,7 @@ export default function NewBookingWizardScreen() {
       serviceType,
       menuId: selectedMenu.id,
       menuTitle: selectedMenu.title,
+      selectedDishIds,
       date,
       time,
       guests,
@@ -165,12 +186,12 @@ export default function NewBookingWizardScreen() {
       totalPrice: pricing.totalPrice,
       paymentMethod,
     });
-    router.replace(`/booking/${created.id}`);
+    setConfirmedBooking(created);
   };
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
-      {/* Top Header & Progress */}
+      {/* Header */}
       <View
         style={[
           styles.header,
@@ -184,126 +205,99 @@ export default function NewBookingWizardScreen() {
         <View style={styles.headerInner}>
           <View style={styles.headerRow}>
             <Pressable
-              onPress={() => (step > 0 ? setStep(step - 1) : router.back())}
-              style={[styles.backBtn, { borderColor: palette.border }]}
+              onPress={() => {
+                if (confirmedBooking) router.replace('/client/bookings');
+                else if (step > 0) setStep(step - 1);
+                else router.back();
+              }}
+              style={styles.backBtn}
             >
-              <Ionicons name="arrow-back" size={19} color={palette.text} />
+              <Ionicons name="arrow-back" size={20} color={palette.text} />
             </Pressable>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.headerTitle, { color: palette.text }]}>Contratar Experiência</Text>
-              <Text style={[styles.headerSub, { color: palette.champagneDark }]}>
-                {STEP_LABELS[step]}
+              <Text style={[styles.headerTitle, { color: palette.text }]}>
+                {confirmedBooking ? 'Reserva confirmada' : STEPS[step]}
+              </Text>
+              <Text style={[styles.headerSub, { color: palette.textSecondary }]}>
+                {chef.name}
               </Text>
             </View>
-            <DuBadge label="Simulação" tone="gold" />
+            <StatusPill label={`${step + 1}/4`} tone="primary" />
           </View>
 
-          <View style={styles.progressRow}>
-            {STEP_LABELS.map((_, idx) => (
-              <Pressable
-                key={idx}
-                onPress={() => setStep(idx)}
-                style={[
-                  styles.progressBar,
-                  { backgroundColor: idx <= step ? palette.champagne : palette.border },
-                ]}
-              />
-            ))}
-          </View>
+          {!confirmedBooking ? (
+            <View style={styles.progressRow}>
+              {STEPS.map((s, idx) => (
+                <View
+                  key={s}
+                  style={[
+                    styles.progressBar,
+                    { backgroundColor: idx <= step ? palette.primary : palette.border },
+                  ]}
+                />
+              ))}
+            </View>
+          ) : null}
         </View>
       </View>
 
-      <ScrollView
-        contentContainerStyle={styles.scrollContent}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
-          {/* STEP 0: Profissional & Serviço */}
+          {/* ETAPA 1 — SUA EXPERIÊNCIA */}
           {step === 0 ? (
-            <View style={styles.gap16}>
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  1. Profissional escolhido
-                </Text>
+            <View style={styles.gap20}>
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Chef selecionado</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {approvedChefs.slice(0, 10).map((c) => {
+                  {approvedChefs.map((c) => {
                     const active = c.id === chef.id;
                     return (
                       <Pressable
                         key={c.id}
                         onPress={() => handleSelectChef(c.id)}
                         style={[
-                          styles.chefPickCard,
+                          styles.chefQuickCard,
                           {
-                            backgroundColor: active ? palette.forest : palette.background,
-                            borderColor: active ? palette.champagne : palette.border,
+                            backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                            borderColor: active ? palette.primary : palette.border,
                           },
                         ]}
                       >
-                        <SmartImage uri={c.avatar} style={styles.chefPickAvatar} />
-                        <Text
-                          style={[
-                            styles.chefPickName,
-                            { color: active ? '#FAF8F4' : palette.text },
-                          ]}
-                          numberOfLines={1}
-                        >
-                          {c.name.replace('Chef ', '')}
-                        </Text>
-                        <Text
-                          style={[
-                            styles.chefPickPrice,
-                            { color: active ? '#C9A66B' : palette.textMuted },
-                          ]}
-                        >
-                          {formatBRL(c.startingPrice)}/p
-                        </Text>
+                        <CleanImage uri={c.avatar} style={styles.chefQuickAvatar} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.optTitle, { color: palette.text }]} numberOfLines={1}>
+                            {c.name}
+                          </Text>
+                          <Text style={[styles.smallNote, { color: palette.textSecondary }]} numberOfLines={1}>
+                            {c.neighborhood} · {formatBRL(c.startingPrice)}/p
+                          </Text>
+                        </View>
                       </Pressable>
                     );
                   })}
                 </ScrollView>
-              </DuCard>
+              </View>
 
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  2. Selecione o formato do serviço
-                </Text>
-                <View style={styles.gap8}>
-                  {chef.services.map((srv) => {
-                    const active = serviceType === srv;
-                    return (
-                      <Pressable
-                        key={srv}
-                        onPress={() => setServiceType(srv)}
-                        style={[
-                          styles.optionRow,
-                          {
-                            backgroundColor: active ? palette.champagneLight : palette.background,
-                            borderColor: active ? palette.champagne : palette.border,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                          size={20}
-                          color={active ? palette.forest : palette.textMuted}
-                        />
-                        <Text style={[styles.optionTxt, { color: palette.text }]}>{srv}</Text>
-                      </Pressable>
-                    );
-                  })}
+              <Divider />
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Tipo de serviço</Text>
+                <View style={styles.wrapRow}>
+                  {chef.services.map((srv) => (
+                    <Chip
+                      key={srv}
+                      label={srv}
+                      selected={serviceType === srv}
+                      onPress={() => setServiceType(srv)}
+                    />
+                  ))}
                 </View>
-              </DuCard>
-            </View>
-          ) : null}
+              </View>
 
-          {/* STEP 1: Data, Horário, Convidados & Endereço */}
-          {step === 1 ? (
-            <View style={styles.gap16}>
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  3. Data e horário da experiência
-                </Text>
+              <Divider />
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Data e horário</Text>
                 <View style={styles.wrapRow}>
                   {chef.availableDates.map((iso) => (
                     <Chip
@@ -314,113 +308,142 @@ export default function NewBookingWizardScreen() {
                     />
                   ))}
                 </View>
-                <Text style={[styles.fieldLabel, { color: palette.textSecondary, marginTop: 4 }]}>
-                  Horário de início do serviço
-                </Text>
                 <View style={styles.wrapRow}>
-                  {TIME_SLOTS.map((slot) => (
-                    <Chip
-                      key={slot}
-                      label={slot}
-                      selected={time === slot}
-                      onPress={() => setTime(slot)}
-                    />
+                  {TIME_SLOTS.map((t) => (
+                    <Chip key={t} label={t} selected={time === t} onPress={() => setTime(t)} />
                   ))}
                 </View>
-              </DuCard>
+              </View>
 
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  4. Número de convidados
-                </Text>
+              <Divider />
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Número de pessoas</Text>
                 <View style={styles.stepperRow}>
                   <Pressable
                     onPress={() => setGuests((g) => Math.max(2, g - 1))}
-                    style={[styles.stepperBtn, { borderColor: palette.border }]}
+                    style={[styles.stepperBtn, { borderColor: palette.borderStrong }]}
                   >
                     <Ionicons name="remove" size={20} color={palette.text} />
                   </Pressable>
-                  <View style={{ alignItems: 'center' }}>
-                    <Text style={[styles.stepperVal, { color: palette.text }]}>{guests}</Text>
-                    <Text style={[styles.smallMuted, { color: palette.textMuted }]}>convidados</Text>
-                  </View>
+                  <Text style={[styles.stepperVal, { color: palette.text }]}>{guests} pessoas</Text>
                   <Pressable
                     onPress={() => setGuests((g) => Math.min(50, g + 1))}
-                    style={[styles.stepperBtn, { borderColor: palette.border }]}
+                    style={[styles.stepperBtn, { borderColor: palette.borderStrong }]}
                   >
                     <Ionicons name="add" size={20} color={palette.text} />
                   </Pressable>
                 </View>
-              </DuCard>
+              </View>
 
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  5. Endereço da experiência
-                </Text>
+              <Divider />
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Localização</Text>
                 <TextInput
                   value={address}
                   onChangeText={setAddress}
                   multiline
-                  style={[
-                    styles.textInput,
-                    { backgroundColor: palette.background, borderColor: palette.border, color: palette.text },
-                  ]}
-                  placeholder="Rua, número, complemento, bairro e cidade"
+                  placeholder="Endereço completo do atendimento"
                   placeholderTextColor={palette.textMuted}
+                  style={[
+                    styles.input,
+                    { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text },
+                  ]}
                 />
-                <View style={styles.wrapRow}>
-                  {DEMO_LOCATIONS.slice(0, 3).map((loc) => (
-                    <Chip
-                      key={loc.neighborhood}
-                      label={loc.neighborhood}
-                      selected={address.includes(loc.neighborhood)}
-                      onPress={() => setAddress(loc.address)}
-                    />
-                  ))}
-                </View>
-              </DuCard>
+              </View>
             </View>
           ) : null}
 
-          {/* STEP 2: Cardápio, Alergias & Ingredientes */}
-          {step === 2 ? (
-            <View style={styles.gap16}>
-              <DuCard style={styles.gap12}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>6. Escolha o cardápio</Text>
+          {/* ETAPA 2 — CARDÁPIO & SEGURANÇA ALIMENTAR */}
+          {step === 1 ? (
+            <View style={styles.gap20}>
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Escolha do cardápio</Text>
                 {chef.menus.map((m) => {
-                  const active = m.id === selectedMenu?.id;
+                  const active = m.id === selectedMenu.id;
                   return (
                     <Pressable
                       key={m.id}
                       onPress={() => setMenuId(m.id)}
                       style={[
-                        styles.menuOption,
+                        styles.optionBox,
                         {
-                          backgroundColor: active ? palette.champagneLight : palette.background,
-                          borderColor: active ? palette.champagne : palette.border,
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                          borderColor: active ? palette.primary : palette.border,
                         },
                       ]}
                     >
                       <View style={styles.rowBetween}>
-                        <Text style={[styles.menuTitle, { color: palette.text }]}>{m.title}</Text>
-                        <Text style={[styles.menuPrice, { color: palette.forest }]}>
+                        <Text style={[styles.optTitle, { color: palette.text }]}>{m.title}</Text>
+                        <Text style={[styles.optPrice, { color: palette.primary }]}>
                           {formatBRL(m.pricePerGuest)}/p
                         </Text>
                       </View>
-                      <Text style={[styles.smallMuted, { color: palette.textSecondary }]}>{m.subtitle}</Text>
-                      {m.courses.map((c, idx) => (
-                        <Text key={c} style={[styles.courseBullet, { color: palette.textSecondary }]}>
-                          {idx + 1}. {c}
-                        </Text>
-                      ))}
+                      <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                        {m.subtitle}
+                      </Text>
+                      {active && m.courses.length > 0 ? (
+                        <View style={{ marginTop: 6, gap: 2 }}>
+                          {m.courses.map((course, idx) => (
+                            <Text key={course} style={[styles.smallNote, { color: palette.text }]}>
+                              {idx + 1}. {course}
+                            </Text>
+                          ))}
+                        </View>
+                      ) : null}
                     </Pressable>
                   );
                 })}
-              </DuCard>
+              </View>
 
-              <DuCard style={styles.gap12}>
+              {chefDishes.length > 0 ? (
+                <View style={styles.gap10}>
+                  <Text style={[styles.secTitle, { color: palette.text }]}>Pratos do chef</Text>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                    {chefDishes.map((d) => {
+                      const active = selectedDishIds.includes(d.id);
+                      return (
+                        <Pressable
+                          key={d.id}
+                          onPress={() => toggleDish(d.id)}
+                          style={[
+                            styles.dishPickCard,
+                            {
+                              backgroundColor: active ? palette.primarySoft : palette.surface,
+                              borderColor: active ? palette.primary : palette.border,
+                            },
+                          ]}
+                        >
+                          <CleanImage uri={d.image} style={styles.dishPickImg} />
+                          <View style={{ padding: 8, gap: 3 }}>
+                            <Text style={[styles.smallNote, { fontFamily: Fonts.semiBold, color: palette.text }]} numberOfLines={2}>
+                              {d.name}
+                            </Text>
+                            <View style={styles.rowBetween}>
+                              <Text style={[styles.smallNote, { color: palette.textMuted }]}>{d.course}</Text>
+                              <Ionicons
+                                name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                                size={16}
+                                color={active ? palette.primary : palette.textMuted}
+                              />
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              <Divider />
+
+              <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>
-                  7. Alergias e restrições alimentares
+                  Alergias e restrições alimentares
+                </Text>
+                <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                  Essencial para segurança alimentar dos seus convidados.
                 </Text>
                 <View style={styles.wrapRow}>
                   {ALLERGY_OPTIONS.map((a) => (
@@ -436,35 +459,25 @@ export default function NewBookingWizardScreen() {
                   value={dietaryNotes}
                   onChangeText={setDietaryNotes}
                   multiline
-                  placeholder="Detalhes adicionais (ex: 1 convidado vegetariano, ponto da carne, utensílios disponíveis)..."
+                  placeholder="Preferências ou restrições específicas (ex: 1 convidado celíaco)..."
                   placeholderTextColor={palette.textMuted}
                   style={[
-                    styles.textInput,
-                    { backgroundColor: palette.background, borderColor: palette.border, color: palette.text },
+                    styles.input,
+                    { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text },
                   ]}
                 />
-              </DuCard>
+              </View>
 
-              <DuCard style={styles.gap12}>
+              <Divider />
+
+              <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>
-                  8. Quem fornecerá os ingredientes?
+                  Responsabilidade pelos ingredientes
                 </Text>
                 {[
-                  {
-                    id: 'chef' as const,
-                    title: 'Chef fornece todos os ingredientes (+R$ 36/pessoa)',
-                    desc: 'Máxima comodidade: o chef seleciona e leva tudo fresco no dia.',
-                  },
-                  {
-                    id: 'conjunto' as const,
-                    title: 'Lista conjunta (+R$ 18/pessoa)',
-                    desc: 'Chef traz insumos especiais e você mantém itens básicos em casa.',
-                  },
-                  {
-                    id: 'cliente' as const,
-                    title: 'Cliente fornece todos os ingredientes (R$ 0)',
-                    desc: 'Você recebe a lista detalhada 48h antes pelo chat.',
-                  },
+                  { id: 'chef' as const, title: 'Chef leva os ingredientes (+R$ 36/pessoa)', sub: 'Compras frescas feitas pelo chef no dia.' },
+                  { id: 'conjunto' as const, title: 'Lista dividida (+R$ 18/pessoa)', sub: 'Chef leva insumos especiais; você fornece básicos.' },
+                  { id: 'cliente' as const, title: 'Você compra os ingredientes (R$ 0)', sub: 'Receba a lista exata pelo chat.' },
                 ].map((opt) => {
                   const active = ingredientProvider === opt.id;
                   return (
@@ -472,196 +485,165 @@ export default function NewBookingWizardScreen() {
                       key={opt.id}
                       onPress={() => setIngredientProvider(opt.id)}
                       style={[
-                        styles.optionRow,
+                        styles.optionBox,
                         {
-                          backgroundColor: active ? palette.champagneLight : palette.background,
-                          borderColor: active ? palette.champagne : palette.border,
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                          borderColor: active ? palette.primary : palette.border,
                         },
                       ]}
                     >
-                      <Ionicons
-                        name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={20}
-                        color={active ? palette.forest : palette.textMuted}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.optionTxt, { color: palette.text }]}>{opt.title}</Text>
-                        <Text style={[styles.smallMuted, { color: palette.textSecondary }]}>{opt.desc}</Text>
-                      </View>
+                      <Text style={[styles.optTitle, { color: palette.text }]}>{opt.title}</Text>
+                      <Text style={[styles.optDesc, { color: palette.textSecondary }]}>{opt.sub}</Text>
                     </Pressable>
                   );
                 })}
-              </DuCard>
+              </View>
             </View>
           ) : null}
 
-          {/* STEP 3: Personalizar a Experiência */}
-          {step === 3 ? (
-            <DuCard style={styles.gap12}>
-              <Text style={[styles.secTitle, { color: palette.text }]}>
-                9. Personalize sua experiência
-              </Text>
-              <Text style={[styles.smallMuted, { color: palette.textSecondary }]}>
-                Eleve a noite com serviços extras selecionados (opcionais).
-              </Text>
-              {BOOKING_ADDONS.map((addon) => {
-                const active = selectedAddonIds.includes(addon.id);
-                return (
-                  <Pressable
-                    key={addon.id}
-                    onPress={() => toggleAddon(addon.id)}
-                    style={[
-                      styles.optionRow,
-                      {
-                        backgroundColor: active ? palette.champagneLight : palette.background,
-                        borderColor: active ? palette.champagne : palette.border,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={active ? 'checkbox' : 'square-outline'}
-                      size={22}
-                      color={active ? palette.forest : palette.textMuted}
+          {/* ETAPA 3 — REVISÃO */}
+          {step === 2 ? (
+            <View style={styles.gap20}>
+              <View style={[styles.summaryBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                <View style={styles.row}>
+                  <CleanImage uri={chef.avatar} style={styles.chefThumb} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>{chef.name}</Text>
+                    <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                      {selectedMenu.title} · {serviceType}
+                    </Text>
+                    <Text style={[styles.optDesc, { color: palette.textMuted }]}>
+                      {formatDateBR(date)} às {time} · {guests} convidados
+                    </Text>
+                  </View>
+                </View>
+                {allergies.length > 0 ? (
+                  <Text style={[styles.optDesc, { color: palette.warning }]}>
+                    Restrições informadas: {allergies.join(', ')}
+                  </Text>
+                ) : null}
+              </View>
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Extras opcionais</Text>
+                <View style={styles.wrapRow}>
+                  {BOOKING_ADDONS.map((a) => (
+                    <Chip
+                      key={a.id}
+                      label={`${a.label} (+${formatBRL(a.price)})`}
+                      selected={selectedAddonIds.includes(a.id)}
+                      onPress={() => toggleAddon(a.id)}
                     />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.optionTxt, { color: palette.text }]}>{addon.label}</Text>
-                      <Text style={[styles.smallMuted, { color: palette.textSecondary }]}>
-                        {addon.description}
-                      </Text>
-                    </View>
-                    <Text style={[styles.addonPrice, { color: palette.forest }]}>
-                      +{formatBRL(addon.price)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </DuCard>
-          ) : null}
+                  ))}
+                </View>
+              </View>
 
-          {/* STEP 4: Orçamento, Cupom, Pagamento Simulado & Confirmação */}
-          {step === 4 ? (
-            <View style={styles.gap16}>
-              <DuCard style={styles.gap10}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  10. Orçamento detalhado
-                </Text>
-                <View style={styles.summaryMeta}>
-                  <Text style={[styles.optionTxt, { color: palette.text }]}>
-                    {chef.name} · {selectedMenu?.title}
-                  </Text>
-                  <Text style={[styles.smallMuted, { color: palette.textSecondary }]}>
-                    {formatDateBR(date)} às {time} · {guests} convidados
-                  </Text>
-                </View>
+              <Divider />
 
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.lineKey, { color: palette.textSecondary }]}>
-                    Honorário do Chef ({guests}x {formatBRL(selectedMenu?.pricePerGuest ?? chef.startingPrice)})
-                  </Text>
-                  <Text style={[styles.lineVal, { color: palette.text }]}>
-                    {formatBRL(pricing.baseSubtotal)}
-                  </Text>
-                </View>
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.lineKey, { color: palette.textSecondary }]}>
-                    Ingredientes ({ingredientProvider})
-                  </Text>
-                  <Text style={[styles.lineVal, { color: palette.text }]}>
-                    {formatBRL(pricing.ingredientsCost)}
-                  </Text>
-                </View>
-                {pricing.addonsTotal > 0 ? (
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.lineKey, { color: palette.textSecondary }]}>
-                      Personalizações ({selectedAddons.length})
-                    </Text>
-                    <Text style={[styles.lineVal, { color: palette.text }]}>
-                      {formatBRL(pricing.addonsTotal)}
-                    </Text>
-                  </View>
-                ) : null}
-                <View style={styles.rowBetween}>
-                  <Text style={[styles.lineKey, { color: palette.textSecondary }]}>
-                    Taxa de serviço & garantia DuChef
-                  </Text>
-                  <Text style={[styles.lineVal, { color: palette.text }]}>
-                    {formatBRL(pricing.platformFee)}
-                  </Text>
-                </View>
-                {pricing.discountAmount > 0 ? (
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.lineKey, { color: palette.success }]}>
-                      Cupom {appliedCoupon?.code}
-                    </Text>
-                    <Text style={[styles.lineVal, { color: palette.success }]}>
-                      -{formatBRL(pricing.discountAmount)}
-                    </Text>
-                  </View>
-                ) : null}
-                <View style={[styles.totalRow, { borderTopColor: palette.border }]}>
-                  <Text style={[styles.totalLbl, { color: palette.text }]}>Total simulado</Text>
-                  <Text style={[styles.totalVal, { color: palette.forest }]}>
-                    {formatBRL(pricing.totalPrice)}
-                  </Text>
-                </View>
-              </DuCard>
-
-              {/* Coupon */}
-              <DuCard style={styles.gap10}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  11. Cupom demonstrativo
-                </Text>
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Cupom de desconto</Text>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TextInput
-                    value={couponInput}
-                    onChangeText={setCouponInput}
+                    value={couponCode}
+                    onChangeText={setCouponCode}
                     autoCapitalize="characters"
                     placeholder="Ex: DUCHEF15"
                     placeholderTextColor={palette.textMuted}
                     style={[
-                      styles.couponInput,
-                      { backgroundColor: palette.background, borderColor: palette.border, color: palette.text },
+                      styles.input,
+                      { flex: 1, backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text },
                     ]}
                   />
-                  <DuButton label="Aplicar" onPress={() => handleApplyCoupon()} />
+                  <Button label="Aplicar" onPress={() => handleApplyCoupon()} />
                 </View>
                 <View style={styles.wrapRow}>
                   {coupons
                     .filter((c) => c.active)
-                    .slice(0, 3)
                     .map((c) => (
                       <Chip
                         key={c.code}
-                        label={`${c.code} (${c.discountType === 'percent' ? `${c.value}%` : `R$${c.value}`})`}
+                        label={c.code}
                         selected={appliedCoupon?.code === c.code}
                         onPress={() => handleApplyCoupon(c.code)}
                       />
                     ))}
                 </View>
-                {couponFeedback ? (
+                {couponMessage ? (
                   <Text
                     style={[
-                      styles.smallMuted,
-                      { color: couponFeedback.ok ? palette.success : palette.danger },
+                      styles.optDesc,
+                      { color: appliedCoupon ? palette.success : palette.danger },
                     ]}
                   >
-                    {couponFeedback.msg}
+                    {couponMessage}
                   </Text>
                 ) : null}
-              </DuCard>
+              </View>
 
-              {/* Simulated Payment */}
-              <DuCard style={styles.gap10}>
+              <Divider />
+
+              <View style={styles.gap8}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Valores detalhados</Text>
                 <View style={styles.rowBetween}>
-                  <Text style={[styles.secTitle, { color: palette.text }]}>
-                    12. Pagamento simulado
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                    Chef ({guests}x {formatBRL(selectedMenu.pricePerGuest)})
                   </Text>
-                  <DuBadge label="Sem cobrança real" tone="warning" />
+                  <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.baseSubtotal)}</Text>
                 </View>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                    Ingredientes ({ingredientProvider})
+                  </Text>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.ingredientsCost)}</Text>
+                </View>
+                {pricing.addonsTotal > 0 ? (
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Extras</Text>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.addonsTotal)}</Text>
+                  </View>
+                ) : null}
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                    Taxa de serviço ({platformSettings.commissionPercent}%)
+                  </Text>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.platformFee)}</Text>
+                </View>
+                {pricing.discountAmount > 0 ? (
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optDesc, { color: palette.success }]}>
+                      Desconto ({appliedCoupon?.code})
+                    </Text>
+                    <Text style={[styles.optTitle, { color: palette.success }]}>
+                      -{formatBRL(pricing.discountAmount)}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={[styles.totalRow, { borderTopColor: palette.border }]}>
+                  <Text style={[styles.totalLbl, { color: palette.text }]}>Valor total</Text>
+                  <Text style={[styles.totalVal, { color: palette.primary }]}>{formatBRL(pricing.totalPrice)}</Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {/* ETAPA 4 — CONFIRMAÇÃO */}
+          {step === 3 && !confirmedBooking ? (
+            <View style={styles.gap20}>
+              <View style={[styles.demoAlert, { backgroundColor: palette.primarySoft, borderColor: palette.primary }]}>
+                <Ionicons name="shield-checkmark-outline" size={20} color={palette.primary} />
+                <Text style={[styles.optDesc, { color: palette.primary, flex: 1 }]}>
+                  Modo demonstrativo: nenhuma cobrança real será realizada.
+                </Text>
+              </View>
+
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>
+                  Pagamento demonstrativo
+                </Text>
                 {[
-                  { id: 'cartao_simulado' as const, label: 'Cartão de Crédito Simulado •••• 4242', icon: 'card-outline' },
-                  { id: 'pix_simulado' as const, label: 'Pix Instantâneo (Demonstração)', icon: 'qr-code-outline' },
-                  { id: 'apple_pay_simulado' as const, label: 'Apple Pay / Carteira Digital (Demo)', icon: 'phone-portrait-outline' },
+                  { id: 'cartao_simulado' as const, label: 'Cartão de crédito simulado •••• 4242', icon: 'card-outline' },
+                  { id: 'pix_simulado' as const, label: 'Pix instantâneo (simulação)', icon: 'qr-code-outline' },
+                  { id: 'apple_pay_simulado' as const, label: 'Apple Pay / Carteira (simulação)', icon: 'phone-portrait-outline' },
                 ].map((pm) => {
                   const active = paymentMethod === pm.id;
                   return (
@@ -669,68 +651,93 @@ export default function NewBookingWizardScreen() {
                       key={pm.id}
                       onPress={() => setPaymentMethod(pm.id)}
                       style={[
-                        styles.optionRow,
+                        styles.optionBox,
+                        styles.row,
                         {
-                          backgroundColor: active ? palette.champagneLight : palette.background,
-                          borderColor: active ? palette.champagne : palette.border,
+                          backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                          borderColor: active ? palette.primary : palette.border,
                         },
                       ]}
                     >
                       <Ionicons
                         name={pm.icon as keyof typeof Ionicons.glyphMap}
                         size={20}
-                        color={palette.forest}
+                        color={active ? palette.primary : palette.textSecondary}
                       />
-                      <Text style={[styles.optionTxt, { color: palette.text, flex: 1 }]}>{pm.label}</Text>
-                      <Ionicons
-                        name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                        size={20}
-                        color={active ? palette.forest : palette.textMuted}
-                      />
+                      <Text style={[styles.optTitle, { color: palette.text, flex: 1 }]}>{pm.label}</Text>
+                      {active ? <Ionicons name="checkmark-circle" size={20} color={palette.primary} /> : null}
                     </Pressable>
                   );
                 })}
-              </DuCard>
+              </View>
+
+              <View style={[styles.summaryBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Total da contratação</Text>
+                  <Text style={[styles.totalVal, { color: palette.primary }]}>{formatBRL(pricing.totalPrice)}</Text>
+                </View>
+              </View>
+            </View>
+          ) : null}
+
+          {confirmedBooking ? (
+            <View style={[styles.confirmedBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.primary }]}>
+              <View style={[styles.confirmCircle, { backgroundColor: palette.primary }]}>
+                <Ionicons name="checkmark" size={32} color={palette.primaryText} />
+              </View>
+              <Text style={[styles.confirmTitle, { color: palette.text }]}>
+                Reserva {confirmedBooking.code} confirmada!
+              </Text>
+              <Text style={[styles.optDesc, { color: palette.textSecondary, textAlign: 'center' }]}>
+                {chef.name} já recebeu os detalhes para {formatDateBR(confirmedBooking.date)} às{' '}
+                {confirmedBooking.time} ({confirmedBooking.guests} pessoas).
+              </Text>
+              <View style={{ width: '100%', gap: 10, marginTop: 8 }}>
+                <Button
+                  label="Acompanhar serviço"
+                  onPress={() => router.replace(`/booking/${confirmedBooking.id}`)}
+                  fullWidth
+                />
+                <Button
+                  label="Conversar no chat"
+                  variant="outline"
+                  icon="chatbubble-outline"
+                  onPress={() => {
+                    const cid = ensureConversationWithChef(chef.id);
+                    router.replace(`/chat/${cid}`);
+                  }}
+                  fullWidth
+                />
+              </View>
             </View>
           ) : null}
         </View>
       </ScrollView>
 
-      {/* Bottom Wizard Footer */}
-      <View
-        style={[
-          styles.footer,
-          {
-            backgroundColor: palette.surface,
-            borderTopColor: palette.border,
-            paddingBottom: Math.max(insets.bottom + 10, 14),
-          },
-        ]}
-      >
-        <View style={styles.footerInner}>
-          <View>
-            <Text style={[styles.smallMuted, { color: palette.textMuted }]}>Estimativa atual</Text>
-            <Text style={[styles.footerPrice, { color: palette.text }]}>
-              {formatBRL(pricing.totalPrice)}
-            </Text>
+      {!confirmedBooking ? (
+        <View
+          style={[
+            styles.footer,
+            {
+              backgroundColor: palette.surface,
+              borderTopColor: palette.border,
+              paddingBottom: Math.max(insets.bottom + 10, 14),
+            },
+          ]}
+        >
+          <View style={styles.footerInner}>
+            <View>
+              <Text style={[styles.optDesc, { color: palette.textMuted }]}>Total estimado</Text>
+              <Text style={[styles.footerPrice, { color: palette.text }]}>{formatBRL(pricing.totalPrice)}</Text>
+            </View>
+            {step < 3 ? (
+              <Button label="Continuar" iconRight="arrow-forward" onPress={() => setStep((s) => s + 1)} />
+            ) : (
+              <Button label="Confirmar contratação" icon="checkmark" onPress={handleConfirmBooking} />
+            )}
           </View>
-
-          {step < 4 ? (
-            <DuButton
-              label="Continuar"
-              iconRight="arrow-forward"
-              onPress={() => setStep((s) => s + 1)}
-            />
-          ) : (
-            <DuButton
-              label="Confirmar Contratação"
-              variant="gold"
-              icon="checkmark-circle"
-              onPress={handleConfirm}
-            />
-          )}
         </View>
-      </View>
+      ) : null}
     </View>
   );
 }
@@ -740,45 +747,51 @@ const styles = StyleSheet.create({
   header: { borderBottomWidth: 1, paddingHorizontal: 16, paddingBottom: 12, alignItems: 'center' },
   headerInner: { width: '100%', maxWidth: 820, gap: 12 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  backBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { fontFamily: Fonts.displayBold, fontSize: 20 },
-  headerSub: { fontFamily: Fonts.sansSemiBold, fontSize: 12 },
+  backBtn: { padding: 6 },
+  headerTitle: { fontFamily: Fonts.bold, fontSize: 19 },
+  headerSub: { fontFamily: Fonts.regular, fontSize: 13.5 },
   progressRow: { flexDirection: 'row', gap: 6 },
   progressBar: { flex: 1, height: 4, borderRadius: 4 },
-  scrollContent: { padding: 16, paddingBottom: 110, alignItems: 'center' },
+  scroll: { padding: 18, paddingBottom: 110, alignItems: 'center' },
   container: { width: '100%', maxWidth: 820 },
-  gap16: { gap: 16 },
-  gap12: { gap: 12 },
+  gap20: { gap: 20 },
   gap10: { gap: 10 },
   gap8: { gap: 8 },
-  secTitle: { fontFamily: Fonts.displayBold, fontSize: 18 },
-  chefPickCard: { width: 126, padding: 10, borderRadius: Radii.lg, borderWidth: 1, alignItems: 'center', gap: 6 },
-  chefPickAvatar: { width: 52, height: 52, borderRadius: 26 },
-  chefPickName: { fontFamily: Fonts.sansBold, fontSize: 12.5, textAlign: 'center' },
-  chefPickPrice: { fontFamily: Fonts.sansSemiBold, fontSize: 11.5 },
-  optionRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 13, borderRadius: Radii.md, borderWidth: 1 },
-  optionTxt: { fontFamily: Fonts.sansSemiBold, fontSize: 14 },
+  secTitle: { fontFamily: Fonts.bold, fontSize: 17 },
   wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  fieldLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 13 },
-  stepperRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 28, paddingVertical: 6 },
-  stepperBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  stepperVal: { fontFamily: Fonts.displayBold, fontSize: 30 },
-  smallMuted: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  textInput: { borderWidth: 1, borderRadius: Radii.md, padding: 12, fontFamily: Fonts.sans, fontSize: 14, minHeight: 54 },
-  menuOption: { padding: 13, borderRadius: Radii.md, borderWidth: 1, gap: 5 },
+  stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  stepperBtn: { width: 42, height: 42, borderRadius: 21, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  stepperVal: { fontFamily: Fonts.bold, fontSize: 19 },
+  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 14, paddingVertical: 12, fontFamily: Fonts.regular, fontSize: 15 },
+  optionBox: { borderRadius: Radii.md, borderWidth: 1, padding: 14, gap: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  menuTitle: { fontFamily: Fonts.displayBold, fontSize: 16 },
-  menuPrice: { fontFamily: Fonts.sansBold, fontSize: 15 },
-  courseBullet: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  addonPrice: { fontFamily: Fonts.sansBold, fontSize: 13.5 },
-  summaryMeta: { paddingBottom: 8 },
-  lineKey: { fontFamily: Fonts.sans, fontSize: 13.5, flex: 1 },
-  lineVal: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5 },
-  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: 10, marginTop: 4 },
-  totalLbl: { fontFamily: Fonts.sansBold, fontSize: 16 },
-  totalVal: { fontFamily: Fonts.displayBold, fontSize: 22 },
-  couponInput: { flex: 1, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 13, fontFamily: Fonts.sansSemiBold, fontSize: 14 },
-  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 12, alignItems: 'center' },
-  footerInner: { width: '100%', maxWidth: 820, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  footerPrice: { fontFamily: Fonts.displayBold, fontSize: 21 },
+  optTitle: { fontFamily: Fonts.semiBold, fontSize: 15 },
+  optPrice: { fontFamily: Fonts.bold, fontSize: 15 },
+  optDesc: { fontFamily: Fonts.regular, fontSize: 14, lineHeight: 20 },
+  summaryBox: { borderRadius: Radii.lg, borderWidth: 1, padding: 16, gap: 10 },
+  chefThumb: { width: 52, height: 52, borderRadius: 26 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, paddingTop: 12, marginTop: 4 },
+  totalLbl: { fontFamily: Fonts.bold, fontSize: 16 },
+  totalVal: { fontFamily: Fonts.bold, fontSize: 22 },
+  demoAlert: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: Radii.md, borderWidth: 1 },
+  confirmedBox: { borderRadius: Radii.xl, borderWidth: 1.5, padding: 28, alignItems: 'center', gap: 12 },
+  confirmCircle: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center' },
+  confirmTitle: { fontFamily: Fonts.bold, fontSize: 22, textAlign: 'center' },
+  footer: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopWidth: 1, paddingHorizontal: 18, paddingTop: 12, alignItems: 'center' },
+  footerInner: { width: '100%', maxWidth: 820, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  footerPrice: { fontFamily: Fonts.bold, fontSize: 20 },
+  chefQuickCard: {
+    width: 196,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  chefQuickAvatar: { width: 40, height: 40, borderRadius: 20 },
+  dishPickCard: { width: 162, borderRadius: Radii.md, borderWidth: 1, overflow: 'hidden' },
+  dishPickImg: { width: '100%', height: 92 },
+  smallNote: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 17 },
 });

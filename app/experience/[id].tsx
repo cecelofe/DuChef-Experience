@@ -1,12 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DuBadge, DuButton, DuCard, EmptyState, SmartImage } from '@/src/components/ui/Primitives';
+import { Button, CleanImage, Divider, EmptyState } from '@/src/components/ui/CleanPrimitives';
 import { useDuChef } from '@/src/store/DuChefContext';
-import { Fonts, formatBRL } from '@/src/theme/tokens';
+import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
 
 export default function ExperienceDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -19,9 +18,9 @@ export default function ExperienceDetailScreen() {
     return (
       <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
         <EmptyState
-          icon="sparkles-outline"
+          icon="restaurant-outline"
           title="Experiência não encontrada"
-          description="Explore outras experiências gastronômicas na página inicial."
+          description="Volte à página inicial para escolher outra opção."
           actionLabel="Voltar"
           onAction={() => router.back()}
         />
@@ -33,78 +32,54 @@ export default function ExperienceDetailScreen() {
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 110 }}>
-        <View style={styles.hero}>
-          <SmartImage uri={exp.image} style={styles.heroImg} />
-          <LinearGradient
-            colors={['rgba(9,30,23,0.35)', 'rgba(9,30,23,0.88)']}
-            style={[styles.heroGrad, { paddingTop: Math.max(insets.top + 8, 16) }]}
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 100 }}>
+        <View style={styles.heroWrap}>
+          <CleanImage uri={exp.image} style={styles.heroImg} label={exp.title} />
+          <Pressable
+            onPress={() => router.back()}
+            style={[styles.backBtn, { top: Math.max(insets.top + 8, 14) }]}
           >
-            <Pressable onPress={() => router.back()} style={styles.backBtn}>
-              <Ionicons name="arrow-back" size={20} color="#FAF8F4" />
-            </Pressable>
-            <View style={{ gap: 6 }}>
-              <DuBadge label={exp.badge} tone="gold" icon="sparkles" />
-              <Text style={styles.heroTitle}>{exp.title}</Text>
-              <Text style={styles.heroSub}>{exp.subtitle}</Text>
-            </View>
-          </LinearGradient>
+            <Ionicons name="arrow-back" size={20} color="#111816" />
+          </Pressable>
         </View>
 
         <View style={styles.container}>
-          <DuCard style={styles.metaRow}>
-            <View style={styles.metaItem}>
-              <Text style={[styles.metaVal, { color: palette.text }]}>★ {exp.rating.toFixed(2)}</Text>
-              <Text style={[styles.metaLbl, { color: palette.textMuted }]}>Avaliação</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <Text style={[styles.metaVal, { color: palette.text }]}>{exp.duration}</Text>
-              <Text style={[styles.metaLbl, { color: palette.textMuted }]}>Duração</Text>
-            </View>
-            <View style={styles.metaItem}>
-              <Text style={[styles.metaVal, { color: palette.text }]}>
-                {exp.minGuests}-{exp.maxGuests}
-              </Text>
-              <Text style={[styles.metaLbl, { color: palette.textMuted }]}>Convidados</Text>
-            </View>
-          </DuCard>
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.title, { color: palette.text }]}>{exp.title}</Text>
+            <Text style={[styles.subtitle, { color: palette.textSecondary }]}>{exp.subtitle}</Text>
+            <Text style={[styles.meta, { color: palette.textMuted }]}>
+              ★ {exp.rating.toFixed(2)} · {exp.duration} · {exp.minGuests}–{exp.maxGuests} convidados · {exp.locationLabel}
+            </Text>
+          </View>
 
-          <DuCard style={{ gap: 10 }}>
-            <Text style={[styles.secTitle, { color: palette.text }]}>Sobre a experiência</Text>
+          <Divider />
+
+          <View style={{ gap: 8 }}>
+            <Text style={[styles.secTitle, { color: palette.text }]}>O que você vai viver</Text>
             <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>{exp.description}</Text>
-            <Text style={[styles.locLabel, { color: palette.champagneDark }]}>{exp.locationLabel}</Text>
-          </DuCard>
+          </View>
 
-          <DuCard style={{ gap: 10 }}>
-            <Text style={[styles.secTitle, { color: palette.text }]}>Destaques & O que está incluso</Text>
-            {exp.highlights.map((h) => (
-              <View key={h} style={styles.checkRow}>
-                <Ionicons name="sparkles" size={15} color={palette.champagne} />
-                <Text style={[styles.bodyTxt, { color: palette.text }]}>{h}</Text>
+          <View style={{ gap: 8 }}>
+            <Text style={[styles.secTitle, { color: palette.text }]}>Incluso</Text>
+            {exp.included.map((item) => (
+              <View key={item} style={styles.checkRow}>
+                <Ionicons name="checkmark-circle-outline" size={18} color={palette.primary} />
+                <Text style={[styles.bodyTxt, { color: palette.text }]}>{item}</Text>
               </View>
             ))}
-            <View style={[styles.div, { backgroundColor: palette.border }]} />
-            {exp.included.map((inc) => (
-              <View key={inc} style={styles.checkRow}>
-                <Ionicons name="checkmark-circle" size={16} color={palette.success} />
-                <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>{inc}</Text>
-              </View>
-            ))}
-          </DuCard>
+          </View>
 
           {chef ? (
-            <Pressable onPress={() => router.push(`/chef/${chef.id}`)}>
-              <DuCard style={styles.chefRow}>
-                <SmartImage uri={chef.avatar} style={styles.chefAvatar} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.metaLbl, { color: palette.champagneDark }]}>CHEF RESPONSÁVEL</Text>
-                  <Text style={[styles.chefName, { color: palette.text }]}>{chef.name}</Text>
-                  <Text style={[styles.metaLbl, { color: palette.textMuted }]} numberOfLines={1}>
-                    {chef.title}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={20} color={palette.textMuted} />
-              </DuCard>
+            <Pressable
+              onPress={() => router.push(`/chef/${chef.id}`)}
+              style={[styles.chefBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}
+            >
+              <CleanImage uri={chef.avatar} style={styles.chefAvatar} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.chefName, { color: palette.text }]}>{chef.name}</Text>
+                <Text style={[styles.meta, { color: palette.textSecondary }]}>{chef.specialty}</Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
             </Pressable>
           ) : null}
         </View>
@@ -122,16 +97,11 @@ export default function ExperienceDetailScreen() {
       >
         <View style={styles.stickyInner}>
           <View>
-            <Text style={[styles.metaLbl, { color: palette.textMuted }]}>Investimento</Text>
-            <Text style={[styles.stickyPrice, { color: palette.text }]}>
-              {formatBRL(exp.pricePerGuest)}
-              <Text style={[styles.metaLbl, { color: palette.textMuted }]}> /pessoa</Text>
-            </Text>
+            <Text style={[styles.meta, { color: palette.textMuted }]}>Valor por pessoa</Text>
+            <Text style={[styles.price, { color: palette.text }]}>{formatBRL(exp.pricePerGuest)}</Text>
           </View>
-          <DuButton
-            label="Reservar Experiência"
-            variant="gold"
-            iconRight="arrow-forward"
+          <Button
+            label="Contratar experiência"
             onPress={() =>
               router.push({
                 pathname: '/booking/new',
@@ -147,33 +117,29 @@ export default function ExperienceDetailScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  hero: { height: 300, position: 'relative', backgroundColor: '#091E17' },
-  heroImg: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, width: '100%', height: '100%' },
-  heroGrad: { flex: 1, justifyContent: 'space-between', padding: 18 },
+  heroWrap: { height: 260, position: 'relative' },
+  heroImg: { width: '100%', height: '100%' },
   backBtn: {
+    position: 'absolute',
+    left: 16,
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(9,30,23,0.65)',
+    backgroundColor: 'rgba(255,255,255,0.92)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  heroTitle: { color: '#FAF8F4', fontFamily: Fonts.displayBold, fontSize: 25, lineHeight: 31 },
-  heroSub: { color: 'rgba(250,248,244,0.82)', fontFamily: Fonts.sans, fontSize: 13.5 },
-  container: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: 16, gap: 16 },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-around' },
-  metaItem: { alignItems: 'center' },
-  metaVal: { fontFamily: Fonts.displayBold, fontSize: 18 },
-  metaLbl: { fontFamily: Fonts.sans, fontSize: 12 },
-  secTitle: { fontFamily: Fonts.displayBold, fontSize: 19 },
-  bodyTxt: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 21 },
-  locLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 12.5 },
+  container: { width: '100%', maxWidth: 820, alignSelf: 'center', padding: 18, gap: 20 },
+  title: { fontFamily: Fonts.bold, fontSize: 24 },
+  subtitle: { fontFamily: Fonts.regular, fontSize: 15.5 },
+  meta: { fontFamily: Fonts.regular, fontSize: 13.5 },
+  secTitle: { fontFamily: Fonts.bold, fontSize: 18 },
+  bodyTxt: { fontFamily: Fonts.regular, fontSize: 15, lineHeight: 22 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  div: { height: 1, marginVertical: 4 },
-  chefRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  chefAvatar: { width: 54, height: 54, borderRadius: 27 },
-  chefName: { fontFamily: Fonts.displayBold, fontSize: 17 },
-  sticky: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopWidth: 1, paddingHorizontal: 16, paddingTop: 12, alignItems: 'center' },
-  stickyInner: { width: '100%', maxWidth: 820, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  stickyPrice: { fontFamily: Fonts.displayBold, fontSize: 20 },
+  chefBox: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: Radii.md, borderWidth: 1 },
+  chefAvatar: { width: 52, height: 52, borderRadius: 26 },
+  chefName: { fontFamily: Fonts.bold, fontSize: 16 },
+  sticky: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopWidth: 1, paddingHorizontal: 18, paddingTop: 12, alignItems: 'center' },
+  stickyInner: { width: '100%', maxWidth: 820, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  price: { fontFamily: Fonts.bold, fontSize: 21 },
 });

@@ -1,9 +1,4 @@
 import {
-  PlayfairDisplay_400Regular,
-  PlayfairDisplay_600SemiBold,
-  PlayfairDisplay_700Bold,
-} from '@expo-google-fonts/playfair-display';
-import {
   PlusJakartaSans_400Regular,
   PlusJakartaSans_500Medium,
   PlusJakartaSans_600SemiBold,
@@ -16,7 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import React, { useEffect } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { ToastOverlay } from '@/src/components/ui/Primitives';
+import { ToastBanner } from '@/src/components/ui/CleanPrimitives';
 import { DuChefProvider, useDuChef } from '@/src/store/DuChefContext';
 
 export { ErrorBoundary } from 'expo-router';
@@ -38,25 +33,23 @@ function AppNavigator() {
       >
         <Stack.Screen name="index" />
         <Stack.Screen name="onboarding" />
-        <Stack.Screen name="(client)" />
-        <Stack.Screen name="(pro)" />
+        <Stack.Screen name="client" />
+        <Stack.Screen name="pro" />
         <Stack.Screen name="admin/index" />
+        <Stack.Screen name="find-chef" />
         <Stack.Screen name="chef/[id]" />
         <Stack.Screen name="experience/[id]" />
         <Stack.Screen name="booking/new" />
         <Stack.Screen name="booking/[id]" />
         <Stack.Screen name="chat/[id]" />
       </Stack>
-      <ToastOverlay />
+      <ToastBanner />
     </View>
   );
 }
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    PlayfairDisplay_400Regular,
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_700Bold,
     PlusJakartaSans_400Regular,
     PlusJakartaSans_500Medium,
     PlusJakartaSans_600SemiBold,
@@ -71,8 +64,8 @@ export default function RootLayout() {
 
   if (!fontsLoaded && !fontError) {
     return (
-      <View style={{ flex: 1, backgroundColor: '#0F2E24', alignItems: 'center', justifyContent: 'center' }}>
-        <ActivityIndicator size="large" color="#C9A66B" />
+      <View style={{ flex: 1, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#166534" />
       </View>
     );
   }

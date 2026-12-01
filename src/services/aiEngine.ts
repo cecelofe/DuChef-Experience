@@ -2,60 +2,33 @@ import { Chef, Experience } from '@/src/types/duchef';
 import { formatBRL } from '@/src/theme/tokens';
 import { calculateChefMargin } from './pricing';
 
-export interface ClientAIReply {
-  id: string;
-  role: 'assistant';
-  timestamp: string;
-  summary: string;
-  interpretation: {
-    cuisineLabel: string;
-    guests: number;
-    budget: number;
-    occasion: string;
-    restrictions: string[];
-  };
-  suggestedChefs: Chef[];
-  suggestedMenu: {
-    title: string;
-    courses: { course: string; dish: string }[];
-  };
-  budgetEstimate: {
-    chefHonorarium: number;
-    ingredientsEstimate: number;
-    platformFee: number;
-    total: number;
-    withinBudget: boolean;
-    tip: string;
-  };
-  ingredientsList: string[];
-  dietaryAdaptations: string[];
-  eventChecklist: string[];
-  comparisonRows?: {
-    chefName: string;
-    priceForGroup: number;
-    rating: number;
-    highlight: string;
-  }[];
-  recommendedExperiences: Experience[];
+export interface FindChefRequest {
+  query?: string;
+  city?: string;
+  specialtyCategory?: string;
+  guests?: number;
+  budget?: number;
+  datePreference?: string;
+  restrictions?: string[];
 }
 
-export interface ProAIReply {
-  id: string;
-  role: 'assistant';
-  timestamp: string;
-  category:
-    | 'menu'
-    | 'margin'
-    | 'event'
-    | 'proposal'
-    | 'shopping'
-    | 'reply'
-    | 'mealplan';
-  title: string;
-  summary: string;
-  sections: { heading: string; bullets: string[] }[];
-  copyableText?: string;
-  marginData?: ReturnType<typeof calculateChefMargin>;
+export interface MatchedChefItem {
+  chef: Chef;
+  matchScore: number;
+  estimatedGroupTotal: number;
+  withinBudget: boolean;
+  reason: string;
+}
+
+export interface FindChefResult {
+  parsedSummary: string;
+  guests: number;
+  budget: number;
+  cuisineLabel: string;
+  dateLabel: string;
+  restrictions: string[];
+  matches: MatchedChefItem[];
+  recommendedExperiences: Experience[];
 }
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -80,13 +53,9 @@ function parseGuests(text: string): number {
   const numMatch = lower.match(/(\d+)\s*(pessoas|convidados|lugares|adultos)/);
   if (numMatch) return Math.min(60, Math.max(2, parseInt(numMatch[1], 10)));
   for (const [word, val] of Object.entries(NUMBER_WORDS)) {
-    if (lower.includes(`${word} pessoas`) || lower.includes(`${word} convidados`) || lower.includes(`de ${word}`)) {
-      return val;
-    }
+    if (lower.includes(`${word} pessoas`) || lower.includes(`${word} convidados`)) return val;
   }
-  if (lower.includes('casal') || lower.includes('a dois') || lower.includes('romântic') || lower.includes('romantic')) {
-    return 2;
-  }
+  if (lower.includes('casal') || lower.includes('a dois') || lower.includes('romântic')) return 2;
   return 6;
 }
 
@@ -100,216 +69,128 @@ function parseBudget(text: string, guests: number): number {
   return guests * 145;
 }
 
-function detectCuisine(text: string): { categoryId: string; label: string } {
+function detectCategory(text: string): { categoryId: string; label: string } {
   const l = text.toLowerCase();
-  if (l.includes('italian') || l.includes('massa') || l.includes('risoto') || l.includes('pizza')) {
-    return { categoryId: 'gastronomia-italiana', label: 'Gastronomia Italiana' };
+  if (l.includes('churrasq') || l.includes('churrasc') || l.includes('parrilla') || l.includes('picanha') || l.includes('brasa')) {
+    return { categoryId: 'churrasqueiro', label: 'Churrasqueiro' };
   }
-  if (l.includes('churrasc') || l.includes('parrilla') || l.includes('picanha') || l.includes('wagyu')) {
-    return { categoryId: 'churrasqueiro', label: 'Churrasco & Parrilla' };
+  if (l.includes('italian') || l.includes('massa') || l.includes('risoto') || l.includes('pizza')) {
+    return { categoryId: 'gastronomia-italiana', label: 'Cozinha Italiana' };
   }
   if (l.includes('japon') || l.includes('sushi') || l.includes('omakase') || l.includes('ramen')) {
-    return { categoryId: 'gastronomia-japonesa', label: 'Gastronomia Japonesa' };
+    return { categoryId: 'gastronomia-japonesa', label: 'Cozinha Japonesa' };
   }
-  if (l.includes('franc') || l.includes('bistrô') || l.includes('bistro') || l.includes('pato')) {
-    return { categoryId: 'gastronomia-francesa', label: 'Gastronomia Francesa' };
-  }
-  if (l.includes('romântic') || l.includes('romantic') || l.includes('namor') || l.includes('casal')) {
+  if (l.includes('romântic') || l.includes('romantic') || l.includes('casal')) {
     return { categoryId: 'jantar-romantico', label: 'Jantar Romântico' };
   }
-  if (l.includes('saudáv') || l.includes('saudav') || l.includes('vegano') || l.includes('fit') || l.includes('low carb')) {
-    return { categoryId: 'alimentacao-saudavel', label: 'Alimentação Saudável' };
-  }
   if (l.includes('marmita') || l.includes('semana')) {
-    return { categoryId: 'marmitas-personalizadas', label: 'Marmitas Personalizadas' };
+    return { categoryId: 'refeicoes-da-semana', label: 'Refeições da Semana' };
+  }
+  if (l.includes('festa') || l.includes('evento') || l.includes('anivers')) {
+    return { categoryId: 'festas-e-eventos', label: 'Festas e Eventos' };
   }
   if (l.includes('doce') || l.includes('bolo') || l.includes('brunch') || l.includes('confeitaria')) {
-    return { categoryId: 'confeitaria', label: 'Confeitaria & Brunch' };
+    return { categoryId: 'confeitaria', label: 'Confeitaria' };
   }
-  if (l.includes('brasileir') || l.includes('moqueca') || l.includes('feijoada') || l.includes('nordest')) {
-    return { categoryId: 'gastronomia-brasileira', label: 'Gastronomia Brasileira' };
+  if (l.includes('saudáv') || l.includes('saudav') || l.includes('vegano') || l.includes('plant')) {
+    return { categoryId: 'alimentacao-saudavel', label: 'Alimentação Saudável' };
   }
-  return { categoryId: 'chef-particular', label: 'Chef Particular Contemporâneo' };
+  if (l.includes('brasileir') || l.includes('moqueca') || l.includes('feijoada')) {
+    return { categoryId: 'gastronomia-brasileira', label: 'Cozinha Brasileira' };
+  }
+  return { categoryId: 'chef-em-casa', label: 'Chef em casa' };
 }
 
 function detectRestrictions(text: string): string[] {
   const l = text.toLowerCase();
-  const list: string[] = [];
-  if (l.includes('sem glúten') || l.includes('sem gluten') || l.includes('celíac')) list.push('Sem Glúten');
-  if (l.includes('sem lactose') || l.includes('intolerante à lactose')) list.push('Sem Lactose');
-  if (l.includes('vegetari')) list.push('Vegetariano');
-  if (l.includes('vegan')) list.push('Vegano');
-  if (l.includes('sem nozes') || l.includes('alergia')) list.push('Atenção a Alérgenos');
-  return list;
+  const out: string[] = [];
+  if (l.includes('sem glúten') || l.includes('sem gluten')) out.push('Sem Glúten');
+  if (l.includes('sem lactose')) out.push('Sem Lactose');
+  if (l.includes('vegetari')) out.push('Vegetariano');
+  if (l.includes('vegan')) out.push('Vegano');
+  return out;
 }
 
-export function generateClientAIResponse(
-  prompt: string,
+export function matchChefsForRequest(
+  req: FindChefRequest,
   chefs: Chef[],
   experiences: Experience[]
-): ClientAIReply {
+): FindChefResult {
+  const text = req.query ?? '';
   const approved = chefs.filter((c) => c.approvalStatus === 'approved');
-  const guests = parseGuests(prompt);
-  const budget = parseBudget(prompt, guests);
-  const { categoryId, label } = detectCuisine(prompt);
-  const restrictions = detectRestrictions(prompt);
 
-  const lower = prompt.toLowerCase();
-  const occasion = lower.includes('sábado') || lower.includes('sabado')
-    ? 'Jantar de Sábado'
-    : lower.includes('aniversário') || lower.includes('aniversario')
-      ? 'Celebração de Aniversário'
-      : lower.includes('romântic') || lower.includes('romantic')
-        ? 'Noite Romântica a Dois'
-        : lower.includes('evento') || lower.includes('corporativ')
-          ? 'Recepção Privada'
-          : 'Experiência Privada em Casa';
+  const guests = req.guests ?? parseGuests(text);
+  const budget = req.budget ?? parseBudget(text, guests);
+  const detected = req.specialtyCategory
+    ? { categoryId: req.specialtyCategory, label: req.specialtyCategory }
+    : detectCategory(text);
+  const restrictions =
+    req.restrictions && req.restrictions.length > 0 ? req.restrictions : detectRestrictions(text);
 
-  let matching = approved.filter((c) => c.categories.includes(categoryId));
-  if (matching.length < 2) {
-    matching = [...matching, ...approved.filter((c) => !matching.includes(c))].slice(0, 3);
-  }
-  matching = matching
-    .sort((a, b) => Math.abs(a.startingPrice * guests - budget) - Math.abs(b.startingPrice * guests - budget))
-    .slice(0, 3);
+  const lower = text.toLowerCase();
+  const dateLabel =
+    req.datePreference ||
+    (lower.includes('domingo')
+      ? 'Domingo'
+      : lower.includes('sábado') || lower.includes('sabado')
+        ? 'Sábado'
+        : 'Próximo fim de semana');
 
-  const primaryChef = matching[0] ?? approved[0];
-  const baseHonorarium = Math.min(
-    Math.round(primaryChef.startingPrice * guests),
-    Math.round(budget * 0.78)
-  );
-  const ingredientsEstimate = Math.round(guests * 28);
-  const platformFee = Math.round((baseHonorarium + ingredientsEstimate) * 0.08);
-  const rawTotal = baseHonorarium + ingredientsEstimate + platformFee;
-  const withinBudget = rawTotal <= budget * 1.12;
+  const scored: MatchedChefItem[] = approved
+    .map((chef) => {
+      let score = 60;
+      if (chef.categories.includes(detected.categoryId)) score += 26;
+      if (req.city && chef.city.toLowerCase() === req.city.toLowerCase()) score += 6;
+      if (chef.availableToday || chef.availableDates.length >= 6) score += 4;
+      const estimatedGroupTotal = Math.round(chef.startingPrice * guests);
+      const withinBudget = estimatedGroupTotal <= budget * 1.15;
+      if (withinBudget) score += 4;
+      score = Math.min(99, score - Math.round(chef.distanceKm));
 
-  const menuByCuisine: Record<string, { title: string; courses: { course: string; dish: string }[]; ingredients: string[] }> = {
-    'gastronomia-italiana': {
-      title: `Menu Trattoria Curado para ${guests} Convidados`,
-      courses: [
-        { course: 'Antipasto', dish: 'Focaccia morna de alecrim, burrata cremosa e tomates cereja confit no azeite extra virgem' },
-        { course: 'Primo Piatto', dish: 'Tagliolini fresco artesanal na manteiga de sálvia com cogumelos salteados e Grana Padano' },
-        { course: 'Dolce', dish: 'Tiramisù clássico com mascarpone italiano e café espresso arábica' },
-      ],
-      ingredients: [
-        '500g farinha italiana tipo 00 + 6 ovos caipiras',
-        '3 burratas frescas + 500g tomates sweet grape',
-        '350g cogumelos frescos (paris e porcini)',
-        '250g Grana Padano + 500g mascarpone + café espresso',
-        'Azeite extra virgem, sálvia fresca e manjericão',
-      ],
-    },
-    churrasqueiro: {
-      title: `Parrilla Privada para ${guests} Convidados`,
-      courses: [
-        { course: 'Entrada na Brasa', dish: 'Provoleta tostada com orégano fresco, chimichurri da casa e pão de alho fermentado' },
-        { course: 'Cortes Nobres', dish: 'Picanha maturada, bife ancho Angus e linguiça artesanal de pernil' },
-        { course: 'Guarnições & Final', dish: 'Legumes na brasa, farofa de manteiga de garrafa e abacaxi caramelizado com sorvete' },
-      ],
-      ingredients: [
-        `${(guests * 0.35).toFixed(1)}kg cortes nobres (picanha e ancho)`,
-        '2 peças de provolone artesanal + ervas frescas',
-        'Carvão de eucalipto + lenha frutífera de macieira',
-        'Pimentões, abobrinha, cebola roxa e farinha biju',
-        'Abacaxi pérola, canela e sorvete de creme',
-      ],
-    },
-    'gastronomia-japonesa': {
-      title: `Omakase & Izakaya Privado (${guests} pessoas)`,
-      courses: [
-        { course: 'Zensai', dish: 'Sunomono de pepino japonês com polvo e gergelim tostado' },
-        { course: 'Principal', dish: 'Seleção de sashimis frescos + 10 niguiris autorais moldados na hora' },
-        { course: 'Finalização', dish: 'Missoshiru artesanal e sorvete de matchá com gergelim negro' },
-      ],
-      ingredients: [
-        'Salmão, robalo e atum fresco grau sashimi',
-        'Arroz japonês koshihikari + vinagre de arroz',
-        'Wasabi fresco, gengibre em conserva e shoyu tamari',
-        'Pasta de missô branco, tofu macio e cebolinha',
-      ],
-    },
-  };
+      const reasonParts: string[] = [];
+      if (chef.categories.includes(detected.categoryId)) {
+        reasonParts.push(`Especialista em ${chef.specialty.split('&')[0].trim()}`);
+      }
+      reasonParts.push(`${chef.distanceKm} km de você`);
+      reasonParts.push(`Estimativa ${formatBRL(estimatedGroupTotal)} p/ ${guests}`);
 
-  const chosenMenu = menuByCuisine[categoryId] ?? {
-    title: `Menu Autoral ${label} (${guests} pessoas)`,
-    courses: [
-      { course: 'Entrada', dish: primaryChef.menus[0]?.courses[0] ?? 'Entrada sazonal preparada na hora' },
-      { course: 'Principal', dish: primaryChef.menus[0]?.courses[1] ?? 'Prato principal autoral do chef' },
-      { course: 'Sobremesa', dish: primaryChef.menus[0]?.courses[2] ?? 'Sobremesa artesanal empratada' },
-    ],
-    ingredients: [
-      'Proteína principal fresca selecionada no dia',
-      'Hortifruti orgânico e ervas aromáticas frescas',
-      'Azeite extra virgem, manteiga francesa e flor de sal',
-      'Insumos frescos de sobremesa e finalização',
-    ],
-  };
+      return {
+        chef,
+        matchScore: score,
+        estimatedGroupTotal,
+        withinBudget,
+        reason: reasonParts.join(' · '),
+      };
+    })
+    .sort((a, b) => b.matchScore - a.matchScore)
+    .slice(0, 4);
 
-  const dietaryAdaptations =
-    restrictions.length > 0
-      ? restrictions.map(
-          (r) =>
-            `Adaptação ${r}: todos os tempos ajustados com ingredientes substitutos equivalentes e utensílios dedicados.`
-        )
-      : [
-          'Opção sem glúten ou sem lactose disponível sem custo extra informando na etapa de contratação.',
-          'Versão vegetariana para convidados individuais preparada em paralelo pelo chef.',
-        ];
-
-  const eventChecklist = [
-    'T-24h: Confirmar número final de convidados e alergias no chat do DuChef.',
-    'T-2h: Liberar bancada da cozinha e 2 prateleiras da geladeira para o chef.',
-    'T-1h30: Chegada do chef para mise en place e organização.',
-    'T-0h: Serviço dos tempos com ritmo personalizado e harmonização.',
-    'Pós-evento: Chef entrega cozinha limpa e organizada.',
-  ];
-
-  const comparisonRows = matching.map((c) => ({
-    chefName: c.name.replace('Chef ', ''),
-    priceForGroup: c.startingPrice * guests,
-    rating: c.rating,
-    highlight: c.specialties[0] ?? c.title,
-  }));
-
-  const relatedExp = experiences
-    .filter((e) => e.categoryId === categoryId || matching.some((m) => m.id === e.chefId))
+  const relatedExps = experiences
+    .filter((e) => e.categoryId === detected.categoryId || scored.some((m) => m.chef.id === e.chefId))
     .slice(0, 2);
 
-  const summary = `Interpretei seu pedido para ${occasion.toLowerCase()} de ${label.toLowerCase()} para ${guests} pessoas com orçamento alvo de ${formatBRL(budget)}. Selecionei ${matching.length} profissionais compatíveis — destacando ${primaryChef.name} (${primaryChef.neighborhood}) — e montei um cardápio completo com estimativa de custos e lista de ingredientes.`;
-
   return {
-    id: `ai-${Date.now()}`,
-    role: 'assistant',
-    timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
-    summary,
-    interpretation: {
-      cuisineLabel: label,
-      guests,
-      budget,
-      occasion,
-      restrictions,
-    },
-    suggestedChefs: matching,
-    suggestedMenu: {
-      title: chosenMenu.title,
-      courses: chosenMenu.courses,
-    },
-    budgetEstimate: {
-      chefHonorarium: baseHonorarium,
-      ingredientsEstimate,
-      platformFee,
-      total: rawTotal,
-      withinBudget,
-      tip: withinBudget
-        ? `Excelente encaixe! Com o cupom demonstrativo DUCHEF15 (15% OFF) você reduz para cerca de ${formatBRL(Math.round(rawTotal * 0.85))}.`
-        : `Para ficar dentro de ${formatBRL(budget)}, escolha "Cliente fornece ingredientes" ou aplique o cupom DUCHEF15 no checkout.`,
-    },
-    ingredientsList: chosenMenu.ingredients,
-    dietaryAdaptations,
-    eventChecklist,
-    comparisonRows,
-    recommendedExperiences: relatedExp.length > 0 ? relatedExp : experiences.slice(0, 2),
+    parsedSummary: `${detected.label} · ${guests} pessoas · ${dateLabel} · Orçamento alvo ${formatBRL(budget)}`,
+    guests,
+    budget,
+    cuisineLabel: detected.label,
+    dateLabel,
+    restrictions,
+    matches: scored,
+    recommendedExperiences: relatedExps,
   };
+}
+
+export interface ProAIReply {
+  id: string;
+  role: 'assistant';
+  timestamp: string;
+  category: 'menu' | 'margin' | 'event' | 'proposal' | 'shopping' | 'reply';
+  title: string;
+  summary: string;
+  sections: { heading: string; bullets: string[] }[];
+  copyableText?: string;
+  marginData?: ReturnType<typeof calculateChefMargin>;
 }
 
 export function generateProAIResponse(prompt: string, chefName: string): ProAIReply {
@@ -317,155 +198,69 @@ export function generateProAIResponse(prompt: string, chefName: string): ProAIRe
   const timestamp = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const guests = parseGuests(prompt);
 
-  if (lower.includes('margem') || lower.includes('custo') || lower.includes('lucro') || lower.includes('preço')) {
-    const pricePerGuest = lower.includes('240') ? 240 : lower.includes('180') ? 180 : 145;
+  if (lower.includes('margem') || lower.includes('custo') || lower.includes('lucro')) {
+    const pricePerGuest = 165;
     const margin = calculateChefMargin({
       guests,
       pricePerGuest,
-      ingredientCostPerGuest: Math.round(pricePerGuest * 0.28),
+      ingredientCostPerGuest: 46,
       commissionPercent: 9,
-      transportAndAuxCost: guests >= 8 ? 220 : 85,
+      transportAndAuxCost: guests >= 10 ? 200 : 90,
     });
     return {
       id: `proai-${Date.now()}`,
       role: 'assistant',
       timestamp,
       category: 'margin',
-      title: `Análise de Custos & Margem (${guests} convidados)`,
-      summary: `Com base no seu plano Signature (comissão de 9%) e preço de ${formatBRL(pricePerGuest)}/pessoa, sua margem líquida estimada é de ${margin.marginPercent}% (${formatBRL(margin.netProfit)} líquidos).`,
+      title: `Análise de Custos & Margem (${guests} pessoas)`,
+      summary: `Margem líquida estimada de ${margin.marginPercent}% (${formatBRL(margin.netProfit)} líquidos).`,
       marginData: margin,
       sections: [
         {
-          heading: 'Recomendações de Precificação',
+          heading: 'Recomendações',
           bullets: [
-            `Ticket sugerido para manter margem acima de 55%: ${formatBRL(margin.suggestedPricePerGuest)} por convidado.`,
-            'Ofereça o adicional de Harmonização (+R$ 140) para elevar o lucro líquido sem aumentar o tempo de fogão.',
-            'Para eventos acima de 10 pessoas, inclua auxiliar de cozinha (R$ 180) no orçamento.',
+            `Ticket sugerido para manter margem >55%: ${formatBRL(margin.suggestedPricePerGuest)}/pessoa.`,
+            'Combine lista conjunta se quiser reduzir desembolso inicial de mercado.',
           ],
         },
       ],
     };
   }
 
-  if (lower.includes('proposta') || lower.includes('comercial') || lower.includes('orçamento')) {
+  if (lower.includes('proposta') || lower.includes('orçamento')) {
     const total = guests * 145;
-    const proposalText = `Olá! Sou ${chefName}. É um prazer preparar uma proposta exclusiva para o seu evento de ${guests} convidados.\n\n• Menu Completo em 3 Tempos (Entrada, Principal Artesanal e Sobremesa)\n• Serviço de preparo na sua residência + finalização e organização completa da cozinha\n• Investimento estimado: ${formatBRL(total)} (condição especial DuChef)\n\nPodemos personalizar qualquer prato para alergias ou restrições alimentares. Posso reservar a data para você?`;
     return {
       id: `proai-${Date.now()}`,
       role: 'assistant',
       timestamp,
       category: 'proposal',
-      title: 'Proposta Comercial Pronta para Envio',
-      summary: 'Estruturei uma proposta persuasiva, elegante e clara para aumentar sua taxa de conversão no chat.',
+      title: 'Proposta comercial pronta',
+      summary: 'Texto direto e claro para enviar ao cliente pelo chat.',
       sections: [
         {
-          heading: 'Destaques da Proposta',
-          bullets: [
-            `Escopo claro para ${guests} convidados com percepção de alto valor.`,
-            'Inclui gatilho de exclusividade de data e flexibilidade para restrições.',
-          ],
+          heading: 'Pontos incluídos',
+          bullets: [`Atendimento para ${guests} convidados`, 'Organização completa da cozinha'],
         },
       ],
-      copyableText: proposalText,
+      copyableText: `Olá! Sou ${chefName}. Preparei uma proposta para o seu evento de ${guests} pessoas com menu completo em 3 tempos e organização da cozinha. Valor estimado: ${formatBRL(total)}. Posso reservar a data para você?`,
     };
   }
 
-  if (lower.includes('compra') || lower.includes('ingrediente') || lower.includes('mercado')) {
+  if (lower.includes('compra') || lower.includes('ingrediente')) {
     return {
       id: `proai-${Date.now()}`,
       role: 'assistant',
       timestamp,
       category: 'shopping',
-      title: `Lista de Compras Otimizada (${guests} convidados)`,
-      summary: 'Agrupei os insumos por setor de mercado com margem de segurança de 10% para zero imprevistos.',
+      title: `Lista de compras (${guests} pessoas)`,
+      summary: 'Insumos organizados por setor com margem de segurança de 10%.',
       sections: [
         {
-          heading: 'Proteínas & Laticínios',
+          heading: 'Mercado & Hortifruti',
           bullets: [
-            `Burrata artesanal: ${Math.ceil(guests / 2)} unidades`,
-            `Queijo parmesão maturado 24m: ${guests * 45}g`,
-            `Manteiga sem sal de alta gordura: ${Math.max(250, guests * 35)}g`,
-          ],
-        },
-        {
-          heading: 'Hortifruti & Mercearia',
-          bullets: [
-            `Cogumelos frescos variados: ${guests * 70}g`,
-            `Tomates sweet grape orgânicos: ${guests * 80}g`,
-            `Farinha tipo 00: ${guests >= 8 ? '1,5 kg' : '1 kg'} + ervas frescas (sálvia e manjericão)`,
-          ],
-        },
-      ],
-    };
-  }
-
-  if (lower.includes('responder') || lower.includes('cliente') || lower.includes('mensagem')) {
-    const replyText = `Olá! Obrigado pela mensagem e pelo interesse no meu trabalho. Tenho disponibilidade na data solicitada e posso adaptar o cardápio perfeitamente para as restrições dos seus convidados. Se preferir, já posso enviar duas opções de menu com valores fechados aqui mesmo pelo chat. Qual estilo vocês preferem?`;
-    return {
-      id: `proai-${Date.now()}`,
-      role: 'assistant',
-      timestamp,
-      category: 'reply',
-      title: 'Resposta Sugerida para Cliente',
-      summary: 'Tom cordial, consultivo e focado em conduzir o cliente para a confirmação da reserva.',
-      sections: [
-        {
-          heading: 'Por que funciona',
-          bullets: [
-            'Responde rápido confirmando disponibilidade e flexibilidade.',
-            'Termina com pergunta aberta que mantém a conversa ativa.',
-          ],
-        },
-      ],
-      copyableText: replyText,
-    };
-  }
-
-  if (lower.includes('evento') || lower.includes('cronograma') || lower.includes('organizar')) {
-    return {
-      id: `proai-${Date.now()}`,
-      role: 'assistant',
-      timestamp,
-      category: 'event',
-      title: `Cronograma de Execução & Mise en Place (${guests} pessoas)`,
-      summary: 'Roteiro operacional passo a passo para servir todos os tempos no ponto exato.',
-      sections: [
-        {
-          heading: 'Pré-evento (Dia anterior)',
-          bullets: [
-            'Compras de mercearia, laticínios e produção de caldos/bases.',
-            'Checklist de facas, panelas especiais, termômetro e aventais.',
-          ],
-        },
-        {
-          heading: 'No dia do evento',
-          bullets: [
-            '18h00 · Chegada, higienização de bancada e início do pré-preparo.',
-            '19h45 · Finalização das entradas e aquecimento dos pratos.',
-            '20h15 · Serviço da entrada; 20h55 · Prato principal; 21h45 · Sobremesa.',
-            '22h15 · Limpeza completa da cozinha e despedida dos anfitriões.',
-          ],
-        },
-      ],
-    };
-  }
-
-  if (lower.includes('marmita') || lower.includes('semanal') || lower.includes('planejar refei')) {
-    return {
-      id: `proai-${Date.now()}`,
-      role: 'assistant',
-      timestamp,
-      category: 'mealplan',
-      title: 'Planejamento Semanal de Refeições (14 Porções)',
-      summary: 'Cardápio equilibrado com excelente aproveitamento de insumos e preparo em lote de 3h30.',
-      sections: [
-        {
-          heading: 'Almoços & Jantares Sugeridos',
-          bullets: [
-            'Seg/Qua: Salmão em crosta de ervas, purê de mandioquinha e brócolis tostado.',
-            'Ter/Qui: Peito de frango orgânico ao limão siciliano com arroz negro e legumes.',
-            'Sex: Picadinho leve de patinho com abóbora cabotiá assada e couve crocante.',
-            'Extra: 4 potes de caldo detox de abóbora com gengibre para noites leves.',
+            `Proteína principal: ${(guests * 0.28).toFixed(1)} kg`,
+            `Queijos e laticínios: ${guests * 60} g`,
+            `Hortifruti e ervas frescas: ${guests * 180} g`,
           ],
         },
       ],
@@ -477,23 +272,15 @@ export function generateProAIResponse(prompt: string, chefName: string): ProAIRe
     role: 'assistant',
     timestamp,
     category: 'menu',
-    title: `Criação de Cardápio Autoral (${guests} convidados)`,
-    summary: `Desenvolvi uma proposta exclusiva com a assinatura de ${chefName}, equilibrando custo de insumos (CMV ~27%) e alto impacto visual.`,
+    title: `Sugestão de cardápio (${guests} pessoas)`,
+    summary: `Menu equilibrado para ${chefName} com preparo ágil em cozinha residencial.`,
     sections: [
       {
-        heading: 'Sequência Sugerida (4 Tempos)',
+        heading: 'Sequência sugerida',
         bullets: [
-          'Amuse-bouche: Crostini de pão sourdough com creme de queijo de cabra e figo.',
-          'Entrada: Crudo de peixe branco cítrico ou Burrata artesanal com tomates confit.',
-          'Principal: Tagliolini fresco na manteiga de trufas negras e cogumelos salteados.',
-          'Sobremesa: Panna cotta de baunilha de Madagascar com compota de frutas vermelhas.',
-        ],
-      },
-      {
-        heading: 'Indicadores do Cardápio',
-        bullets: [
-          'CMV estimado: R$ 42/convidado · Preço sugerido: R$ 155/convidado.',
-          'Tempo de execução na casa do cliente: 3h30 com 1 fogão residencial.',
+          'Entrada: Burrata cremosa com tomates assados e pão tostado.',
+          'Principal: Massa artesanal fresca na manteiga de ervas ou corte grelhado.',
+          'Sobremesa: Tiramisù clássico ou fruta caramelizada com sorvete.',
         ],
       },
     ],
