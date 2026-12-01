@@ -61,7 +61,7 @@ export default function ClientHomeScreen() {
 
   const handleSearchSubmit = () => {
     router.push({
-      pathname: '/(client)/explore',
+      pathname: '/client/explore',
       params: search.trim() ? { q: search.trim() } : {},
     });
   };
@@ -160,7 +160,7 @@ export default function ClientHomeScreen() {
             <SectionTitle
               title="Categorias de serviços"
               actionLabel="Ver todas"
-              onAction={() => router.push('/(client)/explore')}
+              onAction={() => router.push('/client/explore')}
             />
             <ScrollView
               horizontal
@@ -172,7 +172,7 @@ export default function ClientHomeScreen() {
                   key={cat.id}
                   onPress={() =>
                     router.push({
-                      pathname: '/(client)/explore',
+                      pathname: '/client/explore',
                       params: { category: cat.id },
                     })
                   }
@@ -203,7 +203,7 @@ export default function ClientHomeScreen() {
               title="Chefs recomendados"
               subtitle="Selecionados pela avaliação e clareza de cardápio"
               actionLabel="Explorar"
-              onAction={() => router.push('/(client)/explore')}
+              onAction={() => router.push('/client/explore')}
             />
             <ScrollView
               horizontal
@@ -228,7 +228,7 @@ export default function ClientHomeScreen() {
               subtitle={`Atendendo ${userProfile.neighborhood} e arredores`}
               actionLabel="Ver mapa"
               onAction={() =>
-                router.push({ pathname: '/(client)/explore', params: { view: 'map' } })
+                router.push({ pathname: '/client/explore', params: { view: 'map' } })
               }
             />
             <ScrollView

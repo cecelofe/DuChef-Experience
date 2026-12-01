@@ -60,7 +60,7 @@ export default function BookingFourStepWizard() {
   );
 
   const [step, setStep] = useState(0);
-  const [chefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? 'chef-1');
+  const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? 'chef-1');
   const chef = approvedChefs.find((c) => c.id === chefId) ?? approvedChefs[0];
 
   // Etapa 1 — Sua experiência
@@ -77,6 +77,17 @@ export default function BookingFourStepWizard() {
   const [selectedDishIds, setSelectedDishIds] = useState<string[]>(() =>
     chefDishes.map((d) => d.id)
   );
+
+  const handleSelectChef = (nextId: string) => {
+    if (nextId === chef.id) return;
+    const nextChef = approvedChefs.find((c) => c.id === nextId);
+    if (!nextChef) return;
+    setChefId(nextId);
+    setServiceType(nextChef.services[0] ?? 'Chef em casa');
+    setDate(nextChef.availableDates[0] ?? '2026-12-05');
+    setMenuId(nextChef.menus[0]?.id ?? '');
+    setSelectedDishIds(dishes.filter((d) => d.chefId === nextId).map((d) => d.id));
+  };
   const [allergies, setAllergies] = useState<string[]>([]);
   const [dietaryNotes, setDietaryNotes] = useState('');
   const [ingredientProvider, setIngredientProvider] = useState<IngredientProvider>('chef');
@@ -195,7 +206,7 @@ export default function BookingFourStepWizard() {
           <View style={styles.headerRow}>
             <Pressable
               onPress={() => {
-                if (confirmedBooking) router.replace('/(client)/bookings');
+                if (confirmedBooking) router.replace('/client/bookings');
                 else if (step > 0) setStep(step - 1);
                 else router.back();
               }}
@@ -235,6 +246,40 @@ export default function BookingFourStepWizard() {
           {/* ETAPA 1 — SUA EXPERIÊNCIA */}
           {step === 0 ? (
             <View style={styles.gap20}>
+              <View style={styles.gap10}>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Chef selecionado</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                  {approvedChefs.map((c) => {
+                    const active = c.id === chef.id;
+                    return (
+                      <Pressable
+                        key={c.id}
+                        onPress={() => handleSelectChef(c.id)}
+                        style={[
+                          styles.chefQuickCard,
+                          {
+                            backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                            borderColor: active ? palette.primary : palette.border,
+                          },
+                        ]}
+                      >
+                        <CleanImage uri={c.avatar} style={styles.chefQuickAvatar} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.optTitle, { color: palette.text }]} numberOfLines={1}>
+                            {c.name}
+                          </Text>
+                          <Text style={[styles.smallNote, { color: palette.textSecondary }]} numberOfLines={1}>
+                            {c.neighborhood} · {formatBRL(c.startingPrice)}/p
+                          </Text>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+
+              <Divider />
+
               <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>Tipo de serviço</Text>
                 <View style={styles.wrapRow}>
@@ -338,6 +383,15 @@ export default function BookingFourStepWizard() {
                       <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
                         {m.subtitle}
                       </Text>
+                      {active && m.courses.length > 0 ? (
+                        <View style={{ marginTop: 6, gap: 2 }}>
+                          {m.courses.map((course, idx) => (
+                            <Text key={course} style={[styles.smallNote, { color: palette.text }]}>
+                              {idx + 1}. {course}
+                            </Text>
+                          ))}
+                        </View>
+                      ) : null}
                     </Pressable>
                   );
                 })}
@@ -346,16 +400,39 @@ export default function BookingFourStepWizard() {
               {chefDishes.length > 0 ? (
                 <View style={styles.gap10}>
                   <Text style={[styles.secTitle, { color: palette.text }]}>Pratos do chef</Text>
-                  <View style={styles.wrapRow}>
-                    {chefDishes.map((d) => (
-                      <Chip
-                        key={d.id}
-                        label={d.name}
-                        selected={selectedDishIds.includes(d.id)}
-                        onPress={() => toggleDish(d.id)}
-                      />
-                    ))}
-                  </View>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                    {chefDishes.map((d) => {
+                      const active = selectedDishIds.includes(d.id);
+                      return (
+                        <Pressable
+                          key={d.id}
+                          onPress={() => toggleDish(d.id)}
+                          style={[
+                            styles.dishPickCard,
+                            {
+                              backgroundColor: active ? palette.primarySoft : palette.surface,
+                              borderColor: active ? palette.primary : palette.border,
+                            },
+                          ]}
+                        >
+                          <CleanImage uri={d.image} style={styles.dishPickImg} />
+                          <View style={{ padding: 8, gap: 3 }}>
+                            <Text style={[styles.smallNote, { fontFamily: Fonts.semiBold, color: palette.text }]} numberOfLines={2}>
+                              {d.name}
+                            </Text>
+                            <View style={styles.rowBetween}>
+                              <Text style={[styles.smallNote, { color: palette.textMuted }]}>{d.course}</Text>
+                              <Ionicons
+                                name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                                size={16}
+                                color={active ? palette.primary : palette.textMuted}
+                              />
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
                 </View>
               ) : null}
 
@@ -482,7 +559,6 @@ export default function BookingFourStepWizard() {
                 <View style={styles.wrapRow}>
                   {coupons
                     .filter((c) => c.active)
-                    .slice(0, 3)
                     .map((c) => (
                       <Chip
                         key={c.code}
@@ -705,4 +781,17 @@ const styles = StyleSheet.create({
   footer: { position: 'absolute', bottom: 0, left: 0, right: 0, borderTopWidth: 1, paddingHorizontal: 18, paddingTop: 12, alignItems: 'center' },
   footerInner: { width: '100%', maxWidth: 820, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   footerPrice: { fontFamily: Fonts.bold, fontSize: 20 },
+  chefQuickCard: {
+    width: 196,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  chefQuickAvatar: { width: 40, height: 40, borderRadius: 20 },
+  dishPickCard: { width: 162, borderRadius: Radii.md, borderWidth: 1, overflow: 'hidden' },
+  dishPickImg: { width: '100%', height: 92 },
+  smallNote: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 17 },
 });

@@ -84,7 +84,7 @@ export default function FindChefScreen() {
       >
         <View style={styles.headerInner}>
           <Pressable
-            onPress={() => (router.canGoBack() ? router.back() : router.replace('/(client)'))}
+            onPress={() => (router.canGoBack() ? router.back() : router.replace('/client'))}
             accessibilityLabel="Voltar"
             style={styles.backBtn}
           >

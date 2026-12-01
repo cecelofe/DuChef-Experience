@@ -29,8 +29,8 @@ export default function CleanEntryScreen() {
 
   const enterAs = (target: 'client' | 'pro' | 'admin') => {
     setRole(target);
-    if (target === 'client') router.push('/(client)');
-    else if (target === 'pro') router.push('/(pro)');
+    if (target === 'client') router.push('/client');
+    else if (target === 'pro') router.push('/pro');
     else router.push('/admin');
   };
 
@@ -167,6 +167,13 @@ export default function CleanEntryScreen() {
             <Text style={[styles.footerNote, { color: palette.textMuted }]}>
               Base demonstrativa com 30 chefs, 60 pratos, 20 experiências e persistência local.
             </Text>
+            <Button
+              label="Personalizar perfil e preferências (Demo)"
+              variant="ghost"
+              size="sm"
+              icon="options-outline"
+              onPress={() => router.push('/onboarding')}
+            />
             <Button
               label="Restaurar dados da demonstração"
               variant="outline"

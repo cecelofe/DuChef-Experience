@@ -21,6 +21,7 @@ import {
 } from '@/src/components/ui/CleanPrimitives';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
+import { Dish } from '@/src/types/duchef';
 
 export default function ChefProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,6 +38,7 @@ export default function ChefProfileScreen() {
     requestQuote,
     sendMessage,
     userProfile,
+    showToast,
   } = useDuChef();
 
   const chef = chefs.find((c) => c.id === id);
@@ -44,6 +46,8 @@ export default function ChefProfileScreen() {
   const [quoteModal, setQuoteModal] = useState(false);
   const [quoteGuests, setQuoteGuests] = useState('8');
   const [quoteNotes, setQuoteNotes] = useState('');
+  const [selectedDish, setSelectedDish] = useState<Dish | null>(null);
+  const [showAllReviews, setShowAllReviews] = useState(false);
 
   if (!chef) {
     return (
@@ -115,6 +119,15 @@ export default function ChefProfileScreen() {
             </Pressable>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
+                onPress={() =>
+                  showToast('Link copiado (Demo)', `Perfil demonstrativo de ${chef.name} pronto para compartilhar.`)
+                }
+                accessibilityLabel="Compartilhar chef"
+                style={styles.circleBtn}
+              >
+                <Ionicons name="share-outline" size={19} color="#111816" />
+              </Pressable>
+              <Pressable
                 onPress={handleOpenChat}
                 accessibilityLabel="Conversar com chef"
                 style={styles.circleBtn}
@@ -172,6 +185,13 @@ export default function ChefProfileScreen() {
           <View style={styles.section}>
             <Text style={[styles.secTitle, { color: palette.text }]}>Apresentação</Text>
             <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>{chef.bio}</Text>
+            {chef.credentials.length > 0 ? (
+              <View style={[styles.wrapRow, { marginTop: 4 }]}>
+                {chef.credentials.map((cred) => (
+                  <StatusPill key={cred} label={cred} tone="neutral" />
+                ))}
+              </View>
+            ) : null}
           </View>
 
           <Divider />
@@ -232,8 +252,9 @@ export default function ChefProfileScreen() {
                 <Text style={[styles.secTitle, { color: palette.text }]}>Fotografias dos pratos</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12 }}>
                   {chefDishes.map((dish) => (
-                    <View
+                    <Pressable
                       key={dish.id}
+                      onPress={() => setSelectedDish(dish)}
                       style={[styles.dishCard, { borderColor: palette.border, backgroundColor: palette.surface }]}
                     >
                       <CleanImage uri={dish.image} style={styles.dishImg} label={dish.name} />
@@ -241,9 +262,11 @@ export default function ChefProfileScreen() {
                         <Text style={[styles.dishName, { color: palette.text }]} numberOfLines={2}>
                           {dish.name}
                         </Text>
-                        <Text style={[styles.smallTxt, { color: palette.textMuted }]}>{dish.course}</Text>
+                        <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
+                          {dish.course} · Ver detalhes
+                        </Text>
                       </View>
-                    </View>
+                    </Pressable>
                   ))}
                 </ScrollView>
               </View>
@@ -288,21 +311,31 @@ export default function ChefProfileScreen() {
                 Ainda sem comentários visíveis.
               </Text>
             ) : (
-              chefReviews.slice(0, 5).map((rev) => (
-                <View
-                  key={rev.id}
-                  style={[styles.reviewBox, { backgroundColor: palette.surfaceSecondary }]}
-                >
-                  <View style={styles.rowBetween}>
-                    <Text style={[styles.revAuthor, { color: palette.text }]}>{rev.authorName}</Text>
-                    <Text style={[styles.revRating, { color: palette.text }]}>★ {rev.rating.toFixed(1)}</Text>
+              <>
+                {(showAllReviews ? chefReviews : chefReviews.slice(0, 4)).map((rev) => (
+                  <View
+                    key={rev.id}
+                    style={[styles.reviewBox, { backgroundColor: palette.surfaceSecondary }]}
+                  >
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.revAuthor, { color: palette.text }]}>{rev.authorName}</Text>
+                      <Text style={[styles.revRating, { color: palette.text }]}>★ {rev.rating.toFixed(1)}</Text>
+                    </View>
+                    <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
+                      {rev.eventType} · {formatDateBR(rev.date)}
+                    </Text>
+                    <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>{rev.comment}</Text>
                   </View>
-                  <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                    {rev.eventType} · {formatDateBR(rev.date)}
-                  </Text>
-                  <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>{rev.comment}</Text>
-                </View>
-              ))
+                ))}
+                {chefReviews.length > 4 ? (
+                  <Button
+                    label={showAllReviews ? 'Mostrar menos avaliações' : `Ver todas as avaliações (${chefReviews.length})`}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setShowAllReviews((prev) => !prev)}
+                  />
+                ) : null}
+              </>
             )}
           </View>
         </View>
@@ -338,6 +371,53 @@ export default function ChefProfileScreen() {
           />
         </View>
       </View>
+
+      {/* Dish Detail Modal */}
+      <Modal
+        visible={!!selectedDish}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedDish(null)}
+      >
+        <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
+          {selectedDish ? (
+            <View style={[styles.modalSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <CleanImage uri={selectedDish.image} style={{ width: '100%', height: 180, borderRadius: Radii.md }} />
+              <View style={styles.rowBetween}>
+                <StatusPill label={selectedDish.course} tone="primary" />
+                <Pressable onPress={() => setSelectedDish(null)} hitSlop={8}>
+                  <Ionicons name="close" size={22} color={palette.textSecondary} />
+                </Pressable>
+              </View>
+              <Text style={[styles.secTitle, { color: palette.text }]}>{selectedDish.name}</Text>
+              <Text style={[styles.bodyTxt, { color: palette.textSecondary }]}>
+                {selectedDish.description}
+              </Text>
+              <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
+                Tempo médio de preparo: {selectedDish.prepTimeMin} min · Estimativa {formatBRL(selectedDish.priceEstimate)}/pessoa
+              </Text>
+              {selectedDish.dietaryTags.length > 0 ? (
+                <View style={styles.wrapRow}>
+                  {selectedDish.dietaryTags.map((tag) => (
+                    <StatusPill key={tag} label={tag} tone="neutral" />
+                  ))}
+                </View>
+              ) : null}
+              <Button
+                label="Incluir em uma reserva"
+                fullWidth
+                onPress={() => {
+                  setSelectedDish(null);
+                  router.push({
+                    pathname: '/booking/new',
+                    params: { chefId: chef.id, date: selectedDate },
+                  });
+                }}
+              />
+            </View>
+          ) : null}
+        </View>
+      </Modal>
 
       {/* Request Quote Modal */}
       <Modal visible={quoteModal} transparent animationType="fade" onRequestClose={() => setQuoteModal(false)}>

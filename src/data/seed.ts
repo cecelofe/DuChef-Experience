@@ -236,7 +236,7 @@ export const INITIAL_CONVERSATIONS: Conversation[] = Array.from({ length: 15 }, 
 
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   { id: 'not-01', title: 'Reserva DC-2026-840 confirmada', body: 'Lorenzo Bellini confirmou seu jantar para 05/12 às 20h.', time: 'Há 18 min', read: false, audience: 'client', route: '/booking/bk-01' },
-  { id: 'not-02', title: 'Orçamento recebido de Rafael Dornelles', body: 'Confira os valores da Parrilla Porteña na aba Reservas.', time: 'Há 40 min', read: false, audience: 'client', route: '/(client)/bookings' },
+  { id: 'not-02', title: 'Orçamento recebido de Rafael Dornelles', body: 'Confira os valores da Parrilla Porteña na aba Reservas.', time: 'Há 40 min', read: false, audience: 'client', route: '/client/bookings' },
   { id: 'not-03', title: 'Avalie seu último evento', body: 'Conte como foi a experiência com Helena Vasconcelos.', time: 'Ontem', read: false, audience: 'client', route: '/booking/bk-03' },
   { id: 'not-04', title: 'Nova solicitação de contratação', body: 'Henrique Bastos solicitou jantar para 8 pessoas.', time: 'Há 12 min', read: false, audience: 'pro' },
   { id: 'not-05', title: 'Repasse liberado na carteira', body: 'R$ 1.840,00 disponível para saque demonstrativo.', time: 'Há 2h', read: true, audience: 'pro' },

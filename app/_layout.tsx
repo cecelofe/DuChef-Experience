@@ -32,8 +32,9 @@ function AppNavigator() {
         }}
       >
         <Stack.Screen name="index" />
-        <Stack.Screen name="(client)" />
-        <Stack.Screen name="(pro)" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="client" />
+        <Stack.Screen name="pro" />
         <Stack.Screen name="admin/index" />
         <Stack.Screen name="find-chef" />
         <Stack.Screen name="chef/[id]" />

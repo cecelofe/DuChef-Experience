@@ -21,6 +21,7 @@ import { generateProAIResponse, ProAIReply } from '@/src/services/aiEngine';
 import { calculateChefMargin } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
+import { Dish } from '@/src/types/duchef';
 
 type ToolSheet =
   | null
@@ -41,6 +42,9 @@ export default function ProServicesScreen() {
     proSettings,
     updateProChefProfile,
     addMenuToChef,
+    deleteMenuFromChef,
+    addDishToPortfolio,
+    createProProposal,
     updateProposalStatus,
     toggleShoppingItem,
     addShoppingItem,
@@ -57,6 +61,13 @@ export default function ProServicesScreen() {
   // Forms
   const [newMenuTitle, setNewMenuTitle] = useState('');
   const [newMenuPrice, setNewMenuPrice] = useState('155');
+  const [newDishName, setNewDishName] = useState('');
+  const [newDishDesc, setNewDishDesc] = useState('');
+  const [newDishCourse, setNewDishCourse] = useState<Dish['course']>('Principal');
+  const [propClient, setPropClient] = useState('');
+  const [propGuests, setPropGuests] = useState('8');
+  const [propTotal, setPropTotal] = useState('1280');
+  const [propNote, setPropNote] = useState('');
   const [newService, setNewService] = useState('');
   const [startingPrice, setStartingPrice] = useState(String(chef.startingPrice));
   const [shopName, setShopName] = useState('');
@@ -192,14 +203,69 @@ export default function ProServicesScreen() {
                   {chef.menus.map((m) => (
                     <View key={m.id} style={[styles.itemBox, { backgroundColor: palette.surfaceSecondary }]}>
                       <View style={styles.rowBetween}>
-                        <Text style={[styles.menuTitle, { color: palette.text }]}>{m.title}</Text>
+                        <Text style={[styles.menuTitle, { color: palette.text, flex: 1 }]}>{m.title}</Text>
                         <Text style={[styles.priceTxt, { color: palette.primary }]}>
                           {formatBRL(m.pricePerGuest)}/p
                         </Text>
+                        {chef.menus.length > 1 ? (
+                          <Pressable
+                            onPress={() => deleteMenuFromChef(chef.id, m.id)}
+                            hitSlop={8}
+                            accessibilityLabel={`Remover cardápio ${m.title}`}
+                          >
+                            <Ionicons name="trash-outline" size={18} color={palette.danger} />
+                          </Pressable>
+                        ) : null}
                       </View>
                       <Text style={[styles.sub, { color: palette.textSecondary }]}>{m.subtitle}</Text>
                     </View>
                   ))}
+                  <Divider />
+                  <Text style={[styles.menuTitle, { color: palette.text }]}>Adicionar prato ao portfólio</Text>
+                  <TextInput
+                    value={newDishName}
+                    onChangeText={setNewDishName}
+                    placeholder="Nome do prato (ex: Risoto de Funghi)"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary }]}
+                  />
+                  <TextInput
+                    value={newDishDesc}
+                    onChangeText={setNewDishDesc}
+                    placeholder="Descrição curta dos ingredientes"
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary }]}
+                  />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {(['Entrada', 'Principal', 'Sobremesa', 'Assado'] as const).map((courseOpt) => (
+                      <Chip
+                        key={courseOpt}
+                        label={courseOpt}
+                        selected={newDishCourse === courseOpt}
+                        onPress={() => setNewDishCourse(courseOpt)}
+                      />
+                    ))}
+                  </ScrollView>
+                  <Button
+                    label="Adicionar prato ao portfólio"
+                    variant="outline"
+                    onPress={() => {
+                      if (!newDishName.trim()) return;
+                      addDishToPortfolio({
+                        chefId: chef.id,
+                        categoryId: chef.categories[0] ?? 'chef-em-casa',
+                        name: newDishName.trim(),
+                        description: newDishDesc.trim() || 'Preparo autoral do chef com ingredientes frescos.',
+                        image: chefDishes[0]?.image ?? chef.coverImage,
+                        course: newDishCourse,
+                        priceEstimate: chef.startingPrice,
+                        prepTimeMin: 45,
+                        dietaryTags: ['Autêntico'],
+                      });
+                      setNewDishName('');
+                      setNewDishDesc('');
+                    }}
+                  />
                   <Text style={[styles.menuTitle, { color: palette.text }]}>Portfólio ({chefDishes.length})</Text>
                   <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
                     {chefDishes.map((d) => (
@@ -259,24 +325,78 @@ export default function ProServicesScreen() {
               ) : null}
 
               {activeSheet === 'propostas' ? (
-                myProposals.map((p) => (
-                  <View key={p.id} style={[styles.itemBox, { backgroundColor: palette.surfaceSecondary }]}>
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.menuTitle, { color: palette.text }]}>{p.code} · {p.clientName}</Text>
-                      <StatusPill label={p.status} tone="primary" />
-                    </View>
-                    <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                      {formatDateBR(p.date)} · {p.guests} pessoas · {formatBRL(p.estimatedTotal)}
-                    </Text>
-                    {p.status === 'solicitado' ? (
-                      <Button
-                        label="Enviar orçamento"
-                        size="sm"
-                        onPress={() => updateProposalStatus(p.id, 'enviada')}
+                <>
+                  <View style={[styles.itemBox, { backgroundColor: palette.surfaceSecondary, gap: 8 }]}>
+                    <Text style={[styles.menuTitle, { color: palette.text }]}>Nova proposta comercial</Text>
+                    <TextInput
+                      value={propClient}
+                      onChangeText={setPropClient}
+                      placeholder="Nome do cliente (ex: Mariana Silva)"
+                      placeholderTextColor={palette.textMuted}
+                      style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+                    />
+                    <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TextInput
+                        value={propGuests}
+                        onChangeText={setPropGuests}
+                        keyboardType="numeric"
+                        placeholder="Convidados"
+                        placeholderTextColor={palette.textMuted}
+                        style={[styles.input, { flex: 1, color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
                       />
-                    ) : null}
+                      <TextInput
+                        value={propTotal}
+                        onChangeText={setPropTotal}
+                        keyboardType="numeric"
+                        placeholder="Valor total (R$)"
+                        placeholderTextColor={palette.textMuted}
+                        style={[styles.input, { flex: 1, color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+                      />
+                    </View>
+                    <TextInput
+                      value={propNote}
+                      onChangeText={setPropNote}
+                      placeholder="Observação do chef para o chat"
+                      placeholderTextColor={palette.textMuted}
+                      style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+                    />
+                    <Button
+                      label="Criar e enviar no chat"
+                      onPress={() => {
+                        createProProposal({
+                          chefId: chef.id,
+                          clientName: propClient.trim() || 'Camila Duarte',
+                          serviceType: chef.services[0] ?? 'Jantar personalizado',
+                          date: chef.availableDates[0] ?? '2026-12-12',
+                          time: '20:00',
+                          guests: Math.max(2, parseInt(propGuests, 10) || 6),
+                          estimatedTotal: Math.max(250, parseFloat(propTotal) || 960),
+                          chefNote: propNote.trim() || 'Cardápio personalizado com ingredientes selecionados.',
+                        });
+                        setPropClient('');
+                        setPropNote('');
+                      }}
+                    />
                   </View>
-                ))
+                  {myProposals.map((p) => (
+                    <View key={p.id} style={[styles.itemBox, { backgroundColor: palette.surfaceSecondary }]}>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.menuTitle, { color: palette.text }]}>{p.code} · {p.clientName}</Text>
+                        <StatusPill label={p.status} tone="primary" />
+                      </View>
+                      <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                        {formatDateBR(p.date)} · {p.guests} pessoas · {formatBRL(p.estimatedTotal)}
+                      </Text>
+                      {p.status === 'solicitado' ? (
+                        <Button
+                          label="Enviar orçamento"
+                          size="sm"
+                          onPress={() => updateProposalStatus(p.id, 'enviada')}
+                        />
+                      ) : null}
+                    </View>
+                  ))}
+                </>
               ) : null}
 
               {activeSheet === 'compras' ? (

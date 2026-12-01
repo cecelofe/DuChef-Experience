@@ -56,7 +56,7 @@ export default function ClientMessagesScreen() {
               title="Nenhuma conversa"
               description="Inicie um papo direto pelo perfil de qualquer chef."
               actionLabel="Explorar chefs"
-              onAction={() => router.push('/(client)/explore')}
+              onAction={() => router.push('/client/explore')}
             />
           ) : (
             <View style={{ gap: 2 }}>

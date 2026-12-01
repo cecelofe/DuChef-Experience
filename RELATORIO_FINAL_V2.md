@@ -37,10 +37,10 @@
 | TypeScript | `npm run typecheck` (`tsc --noEmit`) | **0 erros** |
 | ESLint | `npm run lint` (`eslint .`) | **0 erros, 0 warnings** |
 | Testes unitários e integração local | `npm test` (`src/__tests__/run-tests.ts`) | **7/7 aprovados** (contagens mínimas, integridade referencial, consistência financeira, margem do chef, matchmaking churrasqueiro 15 pessoas, persistência JSON) |
-| Build Web | `npx expo export --platform web` | **25 bundles exportados** sem erros em `dist/` |
+| Build Web | `npx expo export --platform web` | **26 bundles exportados** sem erros em `dist/` |
 | Bundle iOS | `npx expo export --platform ios` | **1.377 módulos compilados** (`entry-*.hbc`, 3,2 MB) |
-| Auditoria E2E & Usabilidade Web | Navegador em `http://localhost:8086` (desktop `1440x900`, `787x785` e mobile `390x844`) | **0 erros de console/página**; jornada completa testada com cupom `DUCHEF15` (`R$ 1.063` → `R$ 918`), persistência após reload e sincronia entre Cliente, Pro e Admin |
-| Ajustes pós-auditoria aplicados | Correções em `catTile`, status humanizados no Admin, fallback de navegação em `/find-chef` | Revalidados com `typecheck`, `lint`, `test` e `expo export --platform web` |
+| Auditoria E2E & Usabilidade Web | Navegador em `http://localhost:8086` (`1440x900`, `1280x820`, `787x785` e `390x844`) | **0 erros de console/página**; jornada completa testada com `/onboarding`, entrada direta em `/client` com reload persistente, compartilhamento/modal de prato em `/chef/[id]`, troca rápida de chef e todos os 5 cupons em `/booking/new` (`VIP100` / `DUCHEF15`), portal Pro (`/pro/services`, `/pro/profile`, `/pro/agenda`) e filtros/transações do Admin (`/admin`) |
+| Ajustes e correções aplicadas | Correção da colisão de rotas (`app/(client)`/`(pro)` → `app/client`/`app/pro`), adição de `/onboarding`, modal de pratos/compartilhamento, troca de chef e cupons completos no booking, edição completa/extrato/propostas no chat no DuChef Pro e filtros/transações/ações intermediárias no Admin | Revalidados com `typecheck`, `lint`, `npm test`, `expo export --platform web` e E2E no navegador |
 
 ---
 

@@ -173,7 +173,7 @@ export default function ClientProfileScreen() {
                 icon="briefcase-outline"
                 onPress={() => {
                   setRole('pro');
-                  router.push('/(pro)');
+                  router.push('/pro');
                 }}
                 fullWidth
               />

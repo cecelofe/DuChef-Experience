@@ -51,7 +51,7 @@ export default function BookingTrackerScreen() {
           title="Reserva não encontrada"
           description="Volte para a aba Reservas."
           actionLabel="Ver reservas"
-          onAction={() => router.replace('/(client)/bookings')}
+          onAction={() => router.replace('/client/bookings')}
         />
       </View>
     );

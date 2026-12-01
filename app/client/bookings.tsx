@@ -86,7 +86,7 @@ export default function ClientBookingsScreen() {
                 title="Nenhuma reserva ativa"
                 description="Explore os profissionais disponíveis para agendar sua próxima experiência."
                 actionLabel="Explorar chefs"
-                onAction={() => router.push('/(client)/explore')}
+                onAction={() => router.push('/client/explore')}
               />
             ) : (
               <View style={styles.list}>
@@ -147,7 +147,7 @@ export default function ClientBookingsScreen() {
                 title="Nenhum orçamento solicitado"
                 description="Você pode solicitar um orçamento personalizado direto no perfil de qualquer chef."
                 actionLabel="Ver chefs"
-                onAction={() => router.push('/(client)/explore')}
+                onAction={() => router.push('/client/explore')}
               />
             ) : (
               <View style={styles.list}>

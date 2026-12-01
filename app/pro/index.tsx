@@ -80,7 +80,7 @@ export default function ProTodayScreen() {
 
           {/* Ganhos do mês — clean white/soft green summary */}
           <Pressable
-            onPress={() => router.push('/(pro)/profile')}
+            onPress={() => router.push('/pro/profile')}
             style={[
               styles.earningsCard,
               { backgroundColor: palette.primarySoft, borderColor: palette.primary },
@@ -138,7 +138,7 @@ export default function ProTodayScreen() {
             <SectionTitle
               title={`Novas solicitações (${newRequests.length})`}
               actionLabel="Ver agenda"
-              onAction={() => router.push('/(pro)/agenda')}
+              onAction={() => router.push('/pro/agenda')}
             />
             {newRequests.length === 0 ? (
               <Text style={[styles.subTxt, { color: palette.textMuted }]}>
@@ -235,7 +235,7 @@ export default function ProTodayScreen() {
               </View>
             ))}
             <Pressable
-              onPress={() => router.push('/(pro)/services')}
+              onPress={() => router.push('/pro/services')}
               style={[
                 styles.actionRow,
                 { backgroundColor: palette.surfaceSecondary, borderColor: palette.border },

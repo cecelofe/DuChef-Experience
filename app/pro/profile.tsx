@@ -42,6 +42,10 @@ export default function ProProfileScreen() {
   const chef = chefs.find((c) => c.id === proSettings.activeChefId) ?? chefs[0];
   const chefReviews = reviews.filter((r) => r.chefId === chef.id);
 
+  const [name, setName] = useState(chef.name);
+  const [specialty, setSpecialty] = useState(chef.specialty);
+  const [neighborhood, setNeighborhood] = useState(chef.neighborhood);
+  const [city, setCity] = useState(chef.city);
   const [bio, setBio] = useState(chef.bio);
   const [withdrawModal, setWithdrawModal] = useState(false);
   const [withdrawAmt, setWithdrawAmt] = useState('1500');
@@ -91,6 +95,49 @@ export default function ProProfileScreen() {
           {/* Cadastro profissional */}
           <View style={{ gap: 10 }}>
             <SectionTitle title="Cadastro profissional" />
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>Nome profissional</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary },
+              ]}
+            />
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>Especialidade principal</Text>
+            <TextInput
+              value={specialty}
+              onChangeText={setSpecialty}
+              style={[
+                styles.input,
+                { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary },
+              ]}
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>Bairro base</Text>
+                <TextInput
+                  value={neighborhood}
+                  onChangeText={setNeighborhood}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary },
+                  ]}
+                />
+              </View>
+              <View style={{ flex: 1, gap: 6 }}>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>Cidade</Text>
+                <TextInput
+                  value={city}
+                  onChangeText={setCity}
+                  style={[
+                    styles.input,
+                    { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary },
+                  ]}
+                />
+              </View>
+            </View>
+            <Text style={[styles.sub, { color: palette.textSecondary }]}>Apresentação / Bio</Text>
             <TextInput
               value={bio}
               onChangeText={setBio}
@@ -101,10 +148,68 @@ export default function ProProfileScreen() {
               ]}
             />
             <Button
-              label="Salvar apresentação"
+              label="Salvar cadastro profissional"
               variant="outline"
-              onPress={() => updateProChefProfile(chef.id, { bio })}
+              onPress={() =>
+                updateProChefProfile(chef.id, {
+                  name: name.trim() || chef.name,
+                  specialty: specialty.trim() || chef.specialty,
+                  neighborhood: neighborhood.trim() || chef.neighborhood,
+                  city: city.trim() || chef.city,
+                  bio: bio.trim() || chef.bio,
+                })
+              }
             />
+          </View>
+
+          <Divider />
+
+          {/* Extrato de transações */}
+          <View style={{ gap: 10 }}>
+            <SectionTitle title="Extrato de transações" subtitle={`${proSettings.transactions.length} movimentações`} />
+            {proSettings.transactions.map((tx) => (
+              <View
+                key={tx.id}
+                style={[styles.txRow, { backgroundColor: palette.surface, borderColor: palette.border }]}
+              >
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.planName, { color: palette.text, fontSize: 14.5 }]}>{tx.title}</Text>
+                  <Text style={[styles.sub, { color: palette.textMuted, fontSize: 13 }]}>
+                    {tx.date} · {tx.status === 'concluido' ? 'Concluído' : 'Processando'}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.planName,
+                    { color: tx.amount >= 0 ? palette.success : palette.danger },
+                  ]}
+                >
+                  {tx.amount >= 0 ? `+${formatBRL(tx.amount)}` : `-${formatBRL(Math.abs(tx.amount))}`}
+                </Text>
+              </View>
+            ))}
+          </View>
+
+          <Divider />
+
+          {/* Avaliações recebidas */}
+          <View style={{ gap: 10 }}>
+            <SectionTitle title="Avaliações recebidas" subtitle={`${chefReviews.length} comentários`} />
+            {chefReviews.slice(0, 6).map((rev) => (
+              <View
+                key={rev.id}
+                style={[styles.txRow, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, flexDirection: 'column', alignItems: 'stretch', gap: 4 }]}
+              >
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.planName, { color: palette.text, fontSize: 14.5 }]}>{rev.authorName}</Text>
+                  <Text style={[styles.sub, { color: palette.text }]}>★ {rev.rating.toFixed(1)}</Text>
+                </View>
+                <Text style={[styles.sub, { color: palette.textMuted, fontSize: 12.5 }]}>
+                  {rev.eventType} · {rev.date}
+                </Text>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>{rev.comment}</Text>
+              </View>
+            ))}
           </View>
 
           <Divider />
@@ -132,6 +237,14 @@ export default function ProProfileScreen() {
                   <Text style={[styles.sub, { color: palette.textSecondary }]}>
                     {plan.monthlyPrice === 0 ? 'Gratuito' : `${formatBRL(plan.monthlyPrice)}/mês`} · Comissão {plan.commissionRate}%
                   </Text>
+                  <View style={{ gap: 4 }}>
+                    {plan.features.map((feat) => (
+                      <View key={feat} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <Ionicons name="checkmark-circle-outline" size={16} color={palette.primary} />
+                        <Text style={[styles.sub, { color: palette.text, flex: 1 }]}>{feat}</Text>
+                      </View>
+                    ))}
+                  </View>
                   {!current ? (
                     <Button
                       label={`Selecionar ${plan.name}`}
@@ -163,7 +276,7 @@ export default function ProProfileScreen() {
               variant="outline"
               onPress={() => {
                 setRole('client');
-                router.push('/(client)');
+                router.push('/client');
               }}
               fullWidth
             />
@@ -226,6 +339,15 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 13, paddingVertical: 11, fontFamily: Fonts.regular, fontSize: 15 },
   planBox: { borderRadius: Radii.md, borderWidth: 1, padding: 14, gap: 8 },
   planName: { fontFamily: Fonts.bold, fontSize: 16 },
+  txRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: Radii.md,
+    padding: 13,
+  },
   modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalSheet: { width: '100%', maxWidth: 420, borderRadius: Radii.xl, borderWidth: 1, padding: 20, gap: 14 },
 });

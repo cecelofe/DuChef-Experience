@@ -41,6 +41,16 @@ export default function ProAgendaScreen() {
   );
   const upcoming = myBookings.filter((b) => b.status !== 'concluido' && b.status !== 'cancelado');
   const history = myBookings.filter((b) => b.status === 'concluido' || b.status === 'cancelado');
+  const clientSummaries = useMemo(() => {
+    const grouped = new Map<string, { name: string; count: number; total: number }>();
+    for (const bk of myBookings) {
+      const prev = grouped.get(bk.clientName) ?? { name: bk.clientName, count: 0, total: 0 };
+      prev.count += 1;
+      prev.total += bk.totalPrice;
+      grouped.set(bk.clientName, prev);
+    }
+    return Array.from(grouped.values());
+  }, [myBookings]);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
@@ -102,6 +112,25 @@ export default function ProAgendaScreen() {
               onPress={() => setFilter('clientes')}
             />
           </View>
+
+          {filter === 'clientes' && clientSummaries.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <SectionTitle title="Resumo por cliente" subtitle={`${clientSummaries.length} clientes atendidos`} />
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+                {clientSummaries.map((c) => (
+                  <View
+                    key={c.name}
+                    style={[styles.card, { minWidth: 190, backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}
+                  >
+                    <Text style={[styles.cardTitle, { color: palette.text, fontSize: 15 }]}>{c.name}</Text>
+                    <Text style={[styles.sub, { color: palette.textSecondary, fontSize: 13 }]}>
+                      {c.count} {c.count === 1 ? 'reserva' : 'reservas'} · {formatBRL(c.total)}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+            </View>
+          ) : null}
 
           {(filter === 'proximas' ? upcoming : history).length === 0 ? (
             <EmptyState

@@ -96,6 +96,7 @@ export default function AdminSaaSScreen() {
     disputes,
     platformSettings,
     setChefApproval,
+    toggleClientStatus,
     markPayoutPaid,
     toggleCategoryActive,
     toggleCouponActive,
@@ -111,8 +112,12 @@ export default function AdminSaaSScreen() {
 
   const [mod, setMod] = useState<AdminModule>('overview');
   const [search, setSearch] = useState('');
+  const [clientStatusFilter, setClientStatusFilter] = useState<'all' | 'ativo' | 'inativo'>('all');
+  const [chefStatusFilter, setChefStatusFilter] = useState<'all' | 'approved' | 'pending' | 'suspended'>('all');
+  const [bookingStatusFilter, setBookingStatusFilter] = useState<string>('all');
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponVal, setNewCouponVal] = useState('15');
+  const [newCouponType, setNewCouponType] = useState<'percent' | 'fixed'>('percent');
   const [commInput, setCommInput] = useState(String(platformSettings.commissionPercent));
 
   const pendingChefs = useMemo(
@@ -315,6 +320,28 @@ export default function AdminSaaSScreen() {
                       <Button label="Abrir suporte" size="sm" variant="outline" onPress={() => setMod('support')} />
                     </View>
                   </View>
+
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>Transações recentes (Demo)</Text>
+                    <Divider />
+                    {bookings.slice(0, 5).map((bk) => {
+                      const chef = chefs.find((c) => c.id === bk.chefId);
+                      return (
+                        <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>
+                              {bk.code} · {bk.clientName}
+                            </Text>
+                            <Text style={[styles.sub, { color: palette.textMuted }]}>
+                              {chef?.name} · Taxa {formatBRL(bk.platformFee)}
+                            </Text>
+                          </View>
+                          <StatusPill label={BOOKING_LABEL[bk.status] ?? bk.status} tone="neutral" />
+                          <Text style={[styles.cellTitle, { color: palette.primary }]}>{formatBRL(bk.totalPrice)}</Text>
+                        </View>
+                      );
+                    })}
+                  </View>
                 </View>
               ) : null}
 
@@ -328,8 +355,23 @@ export default function AdminSaaSScreen() {
                     placeholderTextColor={palette.textMuted}
                     style={[styles.searchInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
                   />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {[
+                      { id: 'all' as const, label: `Todos (${adminClients.length})` },
+                      { id: 'ativo' as const, label: `Ativos (${adminClients.filter((c) => c.status === 'ativo').length})` },
+                      { id: 'inativo' as const, label: `Inativos (${adminClients.filter((c) => c.status === 'inativo').length})` },
+                    ].map((opt) => (
+                      <Chip
+                        key={opt.id}
+                        label={opt.label}
+                        selected={clientStatusFilter === opt.id}
+                        onPress={() => setClientStatusFilter(opt.id)}
+                      />
+                    ))}
+                  </ScrollView>
                   <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                     {adminClients
+                      .filter((c) => clientStatusFilter === 'all' || c.status === clientStatusFilter)
                       .filter((c) => !q || `${c.name} ${c.email} ${c.city}`.toLowerCase().includes(q))
                       .map((cli) => (
                         <View key={cli.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
@@ -339,9 +381,19 @@ export default function AdminSaaSScreen() {
                               {cli.email} · {cli.city} · {cli.bookingsCount} reservas
                             </Text>
                           </View>
+                          <StatusPill
+                            label={cli.status === 'ativo' ? 'Ativo' : 'Inativo'}
+                            tone={cli.status === 'ativo' ? 'success' : 'neutral'}
+                          />
                           <Text style={[styles.cellTitle, { color: palette.primary }]}>
                             {formatBRL(cli.totalSpent)}
                           </Text>
+                          <Button
+                            label={cli.status === 'ativo' ? 'Inativar' : 'Ativar'}
+                            size="sm"
+                            variant="outline"
+                            onPress={() => toggleClientStatus(cli.id)}
+                          />
                         </View>
                       ))}
                   </View>
@@ -358,8 +410,24 @@ export default function AdminSaaSScreen() {
                     placeholderTextColor={palette.textMuted}
                     style={[styles.searchInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
                   />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {[
+                      { id: 'all' as const, label: `Todos (${chefs.length})` },
+                      { id: 'approved' as const, label: `Aprovados (${chefs.filter((c) => c.approvalStatus === 'approved').length})` },
+                      { id: 'pending' as const, label: `Pendentes (${chefs.filter((c) => c.approvalStatus === 'pending').length})` },
+                      { id: 'suspended' as const, label: `Suspensos (${chefs.filter((c) => c.approvalStatus === 'suspended').length})` },
+                    ].map((opt) => (
+                      <Chip
+                        key={opt.id}
+                        label={opt.label}
+                        selected={chefStatusFilter === opt.id}
+                        onPress={() => setChefStatusFilter(opt.id)}
+                      />
+                    ))}
+                  </ScrollView>
                   <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                     {chefs
+                      .filter((c) => chefStatusFilter === 'all' || c.approvalStatus === chefStatusFilter)
                       .filter((c) => !q || `${c.name} ${c.specialty} ${c.city}`.toLowerCase().includes(q))
                       .map((chef) => (
                         <View key={chef.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
@@ -427,57 +495,114 @@ export default function AdminSaaSScreen() {
 
               {/* 5. RESERVAS */}
               {mod === 'bookings' ? (
-                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  {bookings.map((bk) => {
-                    const chef = chefs.find((c) => c.id === bk.chefId);
-                    return (
-                      <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.cellTitle, { color: palette.text }]}>
-                            {bk.code} · {bk.clientName} → {chef?.name}
-                          </Text>
-                          <Text style={[styles.sub, { color: palette.textMuted }]}>
-                            {formatDateBR(bk.date)} · {bk.guests} pessoas · {formatBRL(bk.totalPrice)}
-                          </Text>
-                        </View>
-                        <StatusPill
-                          label={BOOKING_LABEL[bk.status] ?? bk.status}
-                          tone={
-                            bk.status === 'concluido'
-                              ? 'success'
-                              : bk.status === 'cancelado'
-                                ? 'danger'
-                                : 'primary'
-                          }
-                        />
-                        {bk.status !== 'concluido' && bk.status !== 'cancelado' ? (
-                          <Button
-                            label="Concluir"
-                            size="sm"
-                            variant="outline"
-                            onPress={() => updateBookingStatus(bk.id, 'concluido')}
-                          />
-                        ) : null}
-                      </View>
-                    );
-                  })}
+                <View style={styles.gap12}>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Buscar reserva por código, cliente ou chef..."
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.searchInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
+                  />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                    {[
+                      { id: 'all', label: `Todas (${bookings.length})` },
+                      { id: 'solicitado', label: 'Solicitado' },
+                      { id: 'confirmado', label: 'Confirmado' },
+                      { id: 'preparo', label: 'Em preparo' },
+                      { id: 'concluido', label: 'Concluído' },
+                      { id: 'cancelado', label: 'Cancelado' },
+                    ].map((opt) => (
+                      <Chip
+                        key={opt.id}
+                        label={opt.label}
+                        selected={bookingStatusFilter === opt.id}
+                        onPress={() => setBookingStatusFilter(opt.id)}
+                      />
+                    ))}
+                  </ScrollView>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    {bookings
+                      .filter((bk) => bookingStatusFilter === 'all' || bk.status === bookingStatusFilter)
+                      .filter((bk) => {
+                        if (!q) return true;
+                        const chef = chefs.find((c) => c.id === bk.chefId);
+                        return `${bk.code} ${bk.clientName} ${chef?.name ?? ''}`.toLowerCase().includes(q);
+                      })
+                      .map((bk) => {
+                        const chef = chefs.find((c) => c.id === bk.chefId);
+                        return (
+                          <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={[styles.cellTitle, { color: palette.text }]}>
+                                {bk.code} · {bk.clientName} → {chef?.name}
+                              </Text>
+                              <Text style={[styles.sub, { color: palette.textMuted }]}>
+                                {formatDateBR(bk.date)} · {bk.guests} pessoas · {formatBRL(bk.totalPrice)}
+                              </Text>
+                            </View>
+                            <StatusPill
+                              label={BOOKING_LABEL[bk.status] ?? bk.status}
+                              tone={
+                                bk.status === 'concluido'
+                                  ? 'success'
+                                  : bk.status === 'cancelado'
+                                    ? 'danger'
+                                    : 'primary'
+                              }
+                            />
+                            {bk.status !== 'concluido' && bk.status !== 'cancelado' ? (
+                              <Button
+                                label="Concluir"
+                                size="sm"
+                                variant="outline"
+                                onPress={() => updateBookingStatus(bk.id, 'concluido')}
+                              />
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                  </View>
                 </View>
               ) : null}
 
               {/* 6. FINANCEIRO */}
               {mod === 'finance' ? (
-                <View style={styles.kpiRow}>
-                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.sub, { color: palette.textMuted }]}>GMV Demonstrativo</Text>
-                    <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal)}</Text>
+                <View style={styles.gap16}>
+                  <View style={styles.kpiRow}>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>GMV Demonstrativo</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal)}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Receita líquida plataforma</Text>
+                      <Text style={[styles.kpiVal, { color: palette.primary }]}>{formatBRL(commissionsTotal)}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume repassado a chefs</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal - commissionsTotal)}</Text>
+                    </View>
                   </View>
-                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.sub, { color: palette.textMuted }]}>Receita líquida plataforma</Text>
-                    <Text style={[styles.kpiVal, { color: palette.primary }]}>{formatBRL(commissionsTotal)}</Text>
-                  </View>
-                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.sub, { color: palette.textMuted }]}>Volume repassado a chefs</Text>
-                    <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal - commissionsTotal)}</Text>
+
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>Transações detalhadas (Demo)</Text>
+                    <Divider />
+                    {bookings.slice(0, 10).map((bk) => {
+                      const chef = chefs.find((c) => c.id === bk.chefId);
+                      return (
+                        <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>
+                              {bk.code} · {bk.clientName} → {chef?.name}
+                            </Text>
+                            <Text style={[styles.sub, { color: palette.textMuted }]}>
+                              {formatDateBR(bk.date)} · Comissão {formatBRL(bk.platformFee)}
+                            </Text>
+                          </View>
+                          <StatusPill label={BOOKING_LABEL[bk.status] ?? bk.status} tone="neutral" />
+                          <Text style={[styles.cellTitle, { color: palette.primary }]}>{formatBRL(bk.totalPrice)}</Text>
+                        </View>
+                      );
+                    })}
                   </View>
                 </View>
               ) : null}
@@ -549,15 +674,29 @@ export default function AdminSaaSScreen() {
                         keyboardType="numeric"
                         style={[styles.searchInput, { width: 80, backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text }]}
                       />
+                      <Chip
+                        label="% Desconto"
+                        selected={newCouponType === 'percent'}
+                        onPress={() => setNewCouponType('percent')}
+                      />
+                      <Chip
+                        label="R$ Fixo"
+                        selected={newCouponType === 'fixed'}
+                        onPress={() => setNewCouponType('fixed')}
+                      />
                       <Button
-                        label="Criar %"
+                        label={newCouponType === 'percent' ? 'Criar %' : 'Criar R$'}
                         onPress={() => {
                           if (!newCouponCode.trim()) return;
+                          const val = Math.max(5, parseInt(newCouponVal, 10) || 10);
                           addCoupon({
                             code: newCouponCode.trim().toUpperCase(),
-                            description: 'Cupom criado no painel Admin',
-                            discountType: 'percent',
-                            value: Math.max(5, parseInt(newCouponVal, 10) || 10),
+                            description:
+                              newCouponType === 'percent'
+                                ? `${val}% de desconto (criado no Admin)`
+                                : `${formatBRL(val)} de desconto (criado no Admin)`,
+                            discountType: newCouponType,
+                            value: val,
                             minOrder: 300,
                             active: true,
                           });
@@ -641,6 +780,13 @@ export default function AdminSaaSScreen() {
                         label={t.status}
                         tone={t.status === 'fechado' ? 'success' : t.status === 'aberto' ? 'warning' : 'info'}
                       />
+                      {t.status === 'aberto' ? (
+                        <Button
+                          label="Responder"
+                          size="sm"
+                          onPress={() => updateSupportTicketStatus(t.id, 'respondido')}
+                        />
+                      ) : null}
                       {t.status !== 'fechado' ? (
                         <Button
                           label="Encerrar"
@@ -666,6 +812,14 @@ export default function AdminSaaSScreen() {
                         </Text>
                       </View>
                       <StatusPill label={r.status} tone={r.status === 'resolvido' ? 'success' : 'warning'} />
+                      {r.status === 'aberto' ? (
+                        <Button
+                          label="Em análise"
+                          size="sm"
+                          variant="outline"
+                          onPress={() => updateReportStatus(r.id, 'em_analise')}
+                        />
+                      ) : null}
                       {r.status !== 'resolvido' ? (
                         <Button
                           label="Resolver"
@@ -692,6 +846,14 @@ export default function AdminSaaSScreen() {
                         </Text>
                       </View>
                       <StatusPill label={d.status} tone={d.status === 'resolvida' ? 'success' : 'danger'} />
+                      {d.status === 'aberta' ? (
+                        <Button
+                          label="Mediar"
+                          size="sm"
+                          variant="outline"
+                          onPress={() => updateDisputeStatus(d.id, 'mediacao')}
+                        />
+                      ) : null}
                       {d.status !== 'resolvida' ? (
                         <Button
                           label="Resolver"
