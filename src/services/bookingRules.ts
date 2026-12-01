@@ -7,15 +7,19 @@ import {
   toCents,
   validateCoupon,
 } from '@/src/services/pricing';
+import { inferModalityFromServiceText, getModalityRule } from '@/src/services/modalities';
 import {
   Booking,
   BookingAddon,
+  BookingFlowKind,
   BookingStatus,
   Chef,
   Coupon,
+  FulfillmentMode,
   IngredientProvider,
   PaymentMethod,
   QuoteProposal,
+  ServiceModalityId,
 } from '@/src/types/duchef';
 import {
   computeServiceScheduleWindow,
@@ -85,9 +89,29 @@ export const BOOKING_STATUS_META: Record<
     shortDesc: 'Seleção e preparo de ingredientes frescos',
     tone: 'info',
   },
+  embalando: {
+    label: 'Embalando pedido',
+    shortDesc: 'Higienização, porcionamento e embalagem térmica',
+    tone: 'info',
+  },
+  saiu_entrega: {
+    label: 'Saiu para entrega',
+    shortDesc: 'Pedido em rota com rastreamento DuChef Live',
+    tone: 'primary',
+  },
+  entregue: {
+    label: 'Entregue',
+    shortDesc: 'Recebido com código de confirmação validado',
+    tone: 'success',
+  },
   a_caminho: {
     label: 'Chef a caminho',
     shortDesc: 'Deslocamento até o endereço informado',
+    tone: 'primary',
+  },
+  chegou: {
+    label: 'Chef chegou',
+    shortDesc: 'Check-in validado no local de atendimento',
     tone: 'primary',
   },
   em_andamento: {
@@ -112,8 +136,12 @@ export const VALID_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> =
   proposta_recebida: ['aceito', 'cancelado'],
   aceito: ['pago_simulado', 'cancelado'],
   pago_simulado: ['preparo', 'cancelado'],
-  preparo: ['a_caminho', 'cancelado'],
-  a_caminho: ['em_andamento', 'cancelado'],
+  preparo: ['a_caminho', 'embalando', 'cancelado'],
+  embalando: ['saiu_entrega', 'cancelado'],
+  saiu_entrega: ['entregue', 'cancelado'],
+  entregue: ['concluido'],
+  a_caminho: ['chegou', 'em_andamento', 'cancelado'],
+  chegou: ['em_andamento', 'cancelado'],
   em_andamento: ['concluido'],
   concluido: [],
   cancelado: [],
@@ -126,7 +154,7 @@ export function canTransitionBookingStatus(from: BookingStatus, to: BookingStatu
 
 /** Validate full state transition including mandatory simulated payment gate before preparation. */
 export function validateStatusTransition(
-  booking: Pick<Booking, 'status' | 'paymentStatus'>,
+  booking: Pick<Booking, 'status' | 'paymentStatus' | 'flowKind'>,
   nextStatus: BookingStatus
 ): { ok: true } | { ok: false; error: string } {
   if (!canTransitionBookingStatus(booking.status, nextStatus)) {
@@ -135,11 +163,32 @@ export function validateStatusTransition(
       error: `Transição inválida de "${BOOKING_STATUS_META[booking.status].label}" para "${BOOKING_STATUS_META[nextStatus].label}".`,
     };
   }
-  const executionStatuses: BookingStatus[] = ['preparo', 'a_caminho', 'em_andamento', 'concluido'];
+  const executionStatuses: BookingStatus[] = [
+    'preparo',
+    'embalando',
+    'saiu_entrega',
+    'entregue',
+    'a_caminho',
+    'chegou',
+    'em_andamento',
+    'concluido',
+  ];
   if (executionStatuses.includes(nextStatus) && booking.paymentStatus !== 'simulado_pago') {
     return {
       ok: false,
       error: 'Não é possível iniciar o preparo antes da confirmação do pagamento simulado.',
+    };
+  }
+  if (booking.flowKind === 'entrega' && (nextStatus === 'a_caminho' || nextStatus === 'chegou')) {
+    return {
+      ok: false,
+      error: 'Use as etapas de entrega (embalando -> saiu para entrega -> entregue).',
+    };
+  }
+  if (booking.flowKind === 'presencial' && (nextStatus === 'embalando' || nextStatus === 'saiu_entrega' || nextStatus === 'entregue')) {
+    return {
+      ok: false,
+      error: 'Use as etapas presenciais (preparo -> a caminho -> chegou -> em atendimento).',
     };
   }
   return { ok: true };
@@ -218,6 +267,11 @@ export interface BookingDraftInput {
   chefId: string;
   clientName: string;
   serviceType: string;
+  modalityId?: ServiceModalityId;
+  flowKind?: BookingFlowKind;
+  fulfillmentMode?: FulfillmentMode;
+  recipientName?: string;
+  deliveryInstructions?: string;
   menuId: string;
   selectedDishIds: string[];
   date: string;
@@ -230,6 +284,7 @@ export interface BookingDraftInput {
   addons: BookingAddon[];
   couponCode?: string;
   paymentMethod: PaymentMethod;
+  recurrencePlanId?: string;
 }
 
 export type BookingValidationResult =
@@ -237,6 +292,9 @@ export type BookingValidationResult =
       ok: true;
       chef: Chef;
       menuTitle: string;
+      modalityId: ServiceModalityId;
+      flowKind: BookingFlowKind;
+      fulfillmentMode: FulfillmentMode;
       pricing: PriceBreakdownResult;
       scheduleWindow: ServiceScheduleWindow;
       appliedCoupon?: Coupon;
@@ -354,11 +412,25 @@ export function validateBookingCreation(
     };
   }
 
+  const modalityId =
+    input.modalityId ?? inferModalityFromServiceText(input.serviceType, chef.categories);
+  const modRule = getModalityRule(modalityId);
+  const flowKind: BookingFlowKind = input.flowKind ?? modRule.flowKind;
+  const fulfillmentMode: FulfillmentMode = input.fulfillmentMode ?? 'entrega_chef';
+
   const scheduleWindow = computeServiceScheduleWindow({
     startTime: input.time,
     durationHours: menu.durationHours,
-    distanceKm: chef.distanceKm,
+    distanceKm: fulfillmentMode === 'retirada' ? 0 : chef.distanceKm,
+    prepMinutes: modRule.prepMinutes,
   });
+
+  const deliveryFee =
+    flowKind === 'entrega' && fulfillmentMode !== 'retirada'
+      ? fulfillmentMode === 'entrega_parceiro_demo'
+        ? modRule.baseDeliveryFee + 10
+        : modRule.baseDeliveryFee
+      : 0;
 
   const basePricing = calculateBookingPrice({
     pricePerGuest: menu.pricePerGuest,
@@ -366,6 +438,8 @@ export function validateBookingCreation(
     ingredientProvider: input.ingredientProvider,
     addons: input.addons,
     distanceKm: chef.distanceKm,
+    travelFeeOverrideCents: flowKind === 'entrega' ? 0 : undefined,
+    deliveryFee,
     commissionPercent: ctx.commissionPercent,
     clientServiceFeePercent: ctx.clientServiceFeePercent,
   });
@@ -385,6 +459,8 @@ export function validateBookingCreation(
     ingredientProvider: input.ingredientProvider,
     addons: input.addons,
     distanceKm: chef.distanceKm,
+    travelFeeOverrideCents: flowKind === 'entrega' ? 0 : undefined,
+    deliveryFee,
     coupon: appliedCoupon ?? null,
     commissionPercent: ctx.commissionPercent,
     clientServiceFeePercent: ctx.clientServiceFeePercent,
@@ -404,6 +480,9 @@ export function validateBookingCreation(
     ok: true,
     chef,
     menuTitle: menu.title,
+    modalityId,
+    flowKind,
+    fulfillmentMode,
     pricing: finalPricing,
     scheduleWindow,
     appliedCoupon,

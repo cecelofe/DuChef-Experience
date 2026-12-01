@@ -7,7 +7,13 @@ import {
   validateProposalAcceptance,
   validateStatusTransition,
 } from '@/src/services/bookingRules';
+import { stopLiveTrackingSession } from '@/src/services/live/liveSession';
+import { getModalityRule } from '@/src/services/modalities';
 import { fromCents, toCents } from '@/src/services/pricing';
+import {
+  buildFoodSafetyProfile,
+  generateConfirmationCode,
+} from '@/src/services/safetyAndDelivery';
 import { ThemeMode } from '@/src/theme/tokens';
 import {
   AdminClient,
@@ -15,20 +21,30 @@ import {
   AdminPayout,
   AdminReport,
   AppNotification,
+  AuditLogEntry,
+  BlockedUserRecord,
   Booking,
   BookingStatus,
   Category,
   Chef,
+  ConsentRecord,
   Conversation,
   Coupon,
   Dish,
+  FavoriteAddress,
+  LiveTrackingSession,
+  NotificationPreferences,
   PlatformSettings,
+  ProfessionalVerificationProfile,
   ProSettings,
   QuoteProposal,
+  RecurringPlan,
   Review,
+  SafetyIncident,
   SupportTicket,
   UserProfile,
   UserRole,
+  WasteCostLog,
 } from '@/src/types/duchef';
 import { computeServiceScheduleWindow, formatDateIso, scheduleWindowsOverlap } from '@/src/utils/dates';
 
@@ -54,6 +70,17 @@ export interface PersistedState {
   disputes: AdminDispute[];
   proSettings: ProSettings;
   platformSettings: PlatformSettings;
+  // DuChef V3 modules
+  liveSessions: LiveTrackingSession[];
+  favoriteAddresses: FavoriteAddress[];
+  recurringPlans: RecurringPlan[];
+  verificationProfiles: ProfessionalVerificationProfile[];
+  safetyIncidents: SafetyIncident[];
+  blockedUsers: BlockedUserRecord[];
+  wasteLogs: WasteCostLog[];
+  notificationPrefs: NotificationPreferences;
+  consents: ConsentRecord[];
+  auditLogs: AuditLogEntry[];
 }
 
 export interface ActionFeedback {
@@ -82,15 +109,29 @@ export function applyCreateBooking(
     };
   }
 
-  const { chef, menuTitle, pricing, scheduleWindow, appliedCoupon, dietaryConfirmationRequired } =
-    validation;
+  const {
+    chef,
+    menuTitle,
+    modalityId,
+    flowKind,
+    fulfillmentMode,
+    pricing,
+    scheduleWindow,
+    appliedCoupon,
+    dietaryConfirmationRequired,
+  } = validation;
+  const modRule = getModalityRule(modalityId);
+  const selectedMenu = chef.menus.find((m) => m.id === input.menuId);
   const newCode = generateUniqueBookingCode(state.bookings.map((b) => b.code));
+  const nowMs = Date.now();
   const newBooking: Booking = {
     id: generateUniqueId('bk'),
     code: newCode,
     chefId: chef.id,
     clientName: input.clientName.trim(),
     serviceType: input.serviceType,
+    modalityId,
+    flowKind,
     menuId: input.menuId,
     menuTitle,
     selectedDishIds: input.selectedDishIds,
@@ -104,14 +145,34 @@ export function applyCreateBooking(
     address: input.address.trim(),
     dietaryNotes: input.dietaryNotes.trim() || 'Sem observações adicionais.',
     allergies: [...input.allergies],
+    foodSafety: buildFoodSafetyProfile(selectedMenu, input.allergies),
     dietaryConfirmationRequired,
     dietaryConfirmedByChef: !dietaryConfirmationRequired,
     ingredientProvider: input.ingredientProvider,
     addons: input.addons.map((a) => ({ ...a })),
+    extraExpenses: [],
+    deliveryDetails:
+      flowKind === 'entrega'
+        ? {
+            fulfillmentMode,
+            recipientName: input.recipientName?.trim() || input.clientName.trim(),
+            instructions:
+              input.deliveryInstructions?.trim() || 'Entregar na portaria / recepção.',
+            deliveryFeeCents: pricing.deliveryFeeCents,
+            radiusKm: modRule.defaultRadiusKm,
+            attempts: [],
+          }
+        : undefined,
+    arrivalCode: flowKind === 'presencial' ? generateConfirmationCode('chegada', nowMs) : undefined,
+    deliveryCode: flowKind === 'entrega' ? generateConfirmationCode('entrega', nowMs) : undefined,
+    recurrencePlanId: input.recurrencePlanId,
     baseSubtotal: pricing.baseSubtotal,
     ingredientsCost: pricing.ingredientsCost,
     travelFee: pricing.travelFee,
+    deliveryFee: pricing.deliveryFee,
     addonsTotal: pricing.addonsTotal,
+    extraExpensesTotal: 0,
+    tipAmount: 0,
     platformFee: pricing.platformFee,
     platformCommission: pricing.platformCommission,
     discountAmount: pricing.discountAmount,
@@ -121,7 +182,10 @@ export function applyCreateBooking(
     baseSubtotalCents: pricing.baseSubtotalCents,
     ingredientsCostCents: pricing.ingredientsCostCents,
     travelFeeCents: pricing.travelFeeCents,
+    deliveryFeeCents: pricing.deliveryFeeCents,
     addonsTotalCents: pricing.addonsTotalCents,
+    extraExpensesTotalCents: 0,
+    tipAmountCents: 0,
     platformFeeCents: pricing.platformFeeCents,
     platformCommissionCents: pricing.platformCommissionCents,
     discountAmountCents: pricing.discountAmountCents,
@@ -293,8 +357,18 @@ export function applyUpdateBookingStatus(
     }
   }
 
+  const shouldAutoStopLive =
+    nextStatus === 'concluido' || nextStatus === 'entregue' || nextStatus === 'chegou';
+  const liveSessions = shouldAutoStopLive
+    ? state.liveSessions.map((s) =>
+        s.bookingId === bookingId && s.status === 'ativa'
+          ? stopLiveTrackingSession(s, nextStatus === 'entregue' ? 'delivered' : 'arrived')
+          : s
+      )
+    : state.liveSessions;
+
   return {
-    state: { ...state, bookings: updatedBookings, payouts, proSettings },
+    state: { ...state, bookings: updatedBookings, payouts, proSettings, liveSessions },
     ok: true,
     feedback: { title: 'Status atualizado', message: BOOKING_STATUS_META[nextStatus].label, variant: 'info' },
   };
@@ -491,6 +565,11 @@ export function applyCancelBooking(
         : b
     ),
     payouts: state.payouts.filter((p) => p.bookingCode !== target.code),
+    liveSessions: state.liveSessions.map((s) =>
+      s.bookingId === bookingId && s.status === 'ativa'
+        ? stopLiveTrackingSession(s, 'cancelled')
+        : s
+    ),
     proSettings: {
       ...state.proSettings,
       walletBalance: fromCents(nextWalletCents),
@@ -785,7 +864,12 @@ export function verifyLedgerConsistency(state: PersistedState): { ok: boolean; e
     bookingCodes.add(bk.code);
 
     const grossCents =
-      bk.baseSubtotalCents + bk.ingredientsCostCents + bk.travelFeeCents + bk.addonsTotalCents;
+      bk.baseSubtotalCents +
+      bk.ingredientsCostCents +
+      bk.travelFeeCents +
+      (bk.deliveryFeeCents ?? 0) +
+      bk.addonsTotalCents +
+      (bk.extraExpensesTotalCents ?? 0);
     if (bk.totalPriceCents < 0 || bk.chefNetPayoutCents < 0) {
       errors.push(`Valores negativos na reserva ${bk.code}`);
     }
@@ -794,7 +878,11 @@ export function verifyLedgerConsistency(state: PersistedState): { ok: boolean; e
     }
     if (
       (bk.status === 'preparo' ||
+        bk.status === 'embalando' ||
+        bk.status === 'saiu_entrega' ||
+        bk.status === 'entregue' ||
         bk.status === 'a_caminho' ||
+        bk.status === 'chegou' ||
         bk.status === 'em_andamento' ||
         bk.status === 'concluido') &&
       bk.paymentStatus !== 'simulado_pago'
@@ -849,5 +937,21 @@ export function verifyLedgerConsistency(state: PersistedState): { ok: boolean; e
     }
   }
 
+  for (const live of state.liveSessions ?? []) {
+    if (live.status === 'ativa') {
+      const bk = state.bookings.find((b) => b.id === live.bookingId);
+      if (
+        !bk ||
+        bk.status === 'cancelado' ||
+        bk.status === 'concluido' ||
+        bk.status === 'entregue'
+      ) {
+        errors.push(`Sessão DuChef Live ${live.id} ainda ativa para reserva encerrada/inexistente.`);
+      }
+    }
+  }
+
   return { ok: errors.length === 0, errors };
 }
+
+export * from './domainStoreV3';

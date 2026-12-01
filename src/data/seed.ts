@@ -46,6 +46,8 @@ export const INITIAL_PLATFORM_SETTINGS: PlatformSettings = {
   clientServiceFeePercent: 5,
   autoApproveDemo: false,
   maintenanceMode: false,
+  discountFundingRule: 'platform',
+  activeAdminRole: 'super_admin',
 };
 
 export const INITIAL_COUPONS: Coupon[] = [
@@ -532,4 +534,107 @@ export const ALLERGY_OPTIONS = [
   'Alergia a Frutos do Mar',
   'Castanhas e Nozes',
   'Amendoim',
+];
+
+export const INITIAL_FAVORITE_ADDRESSES = [
+  {
+    id: 'addr-01',
+    label: 'Casa (Jardins)',
+    street: 'Alameda Lorena, 1420 · Apto 92',
+    neighborhood: 'Jardins',
+    city: 'São Paulo',
+    instructions: 'Portaria 24h · interfonar 92 · elevador de serviço disponível.',
+  },
+  {
+    id: 'addr-02',
+    label: 'Espaço Gourmet (Itaim)',
+    street: 'Rua Joaquim Floriano, 840 · Cobertura',
+    neighborhood: 'Itaim Bibi',
+    city: 'São Paulo',
+    instructions: 'Estacionamento para carga/descarga no subsolo 1.',
+  },
+];
+
+export const INITIAL_NOTIFICATION_PREFS = {
+  bookings: true,
+  proposals: true,
+  payments: true,
+  liveTracking: true,
+  delays: true,
+  support: true,
+};
+
+export const INITIAL_CONSENTS = [
+  { key: 'termos_uso' as const, granted: true, version: 'v3.0-demo', recordedAt: getRelativeIsoDate(-5) },
+  { key: 'politica_privacidade' as const, granted: true, version: 'v3.0-demo', recordedAt: getRelativeIsoDate(-5) },
+  { key: 'localizacao_foreground' as const, granted: false, version: 'v3.0-demo', recordedAt: getRelativeIsoDate(-5) },
+  { key: 'notificacoes' as const, granted: true, version: 'v3.0-demo', recordedAt: getRelativeIsoDate(-5) },
+];
+
+export const INITIAL_VERIFICATION_PROFILES = CHEFS.slice(0, 6).map((c, idx) => ({
+  chefId: c.id,
+  legalName: `${c.name} Gastronomia Ltda (Demo)`,
+  documentType: idx % 2 === 0 ? ('CNPJ_DEMO' as const) : ('CPF_DEMO' as const),
+  documentMasked: idx % 2 === 0 ? `••.•••.${120 + idx}/0001-••` : `•••.•••.${410 + idx}-••`,
+  training: c.credentials[0] ?? 'Formação Gastronômica Demonstrativa',
+  certifications: ['Boas Práticas de Manipulação (Demo)', ...c.verifiedDietaryTags],
+  sanitaryDocStatus:
+    c.approvalStatus === 'approved' ? ('revisado_demo' as const) : ('pendente_demo' as const),
+  bankInfoMasked: `Banco 001 (Demo) · Ag •••1 · Conta •••${80 + idx}-${idx % 9}`,
+  serviceAreaKm: 18,
+  termsAcceptedAt: getRelativeIsoDate(-12),
+  reviewerNote:
+    c.approvalStatus === 'approved'
+      ? 'Documentação demonstrativa conferida pela curadoria interna.'
+      : 'Aguardando conferência documental demonstrativa.',
+  reviewedBy: c.approvalStatus === 'approved' ? 'Admin Operações (Demo)' : undefined,
+  reviewedAt: c.approvalStatus === 'approved' ? getRelativeIsoDate(-10) : undefined,
+}));
+
+export const INITIAL_RECURRING_PLANS = [
+  {
+    id: 'rec-01',
+    code: 'REC-2026-100',
+    chefId: 'chef-1',
+    clientName: 'Camila Duarte',
+    modalityId: 'contratacao_recorrente' as const,
+    menuTitle: CHEFS[0].menus[0].title,
+    frequency: 'semanal' as const,
+    time: '12:30',
+    guests: 4,
+    estimatedPerOccurrence: 740,
+    status: 'ativa' as const,
+    occurrences: [
+      { id: 'occ-1', date: getRelativeIsoDate(7), time: '12:30', status: 'agendada' as const },
+      { id: 'occ-2', date: getRelativeIsoDate(14), time: '12:30', status: 'agendada' as const },
+      { id: 'occ-3', date: getRelativeIsoDate(21), time: '12:30', status: 'agendada' as const },
+      { id: 'occ-4', date: getRelativeIsoDate(28), time: '12:30', status: 'agendada' as const },
+    ],
+    createdAt: getRelativeIsoDate(-3),
+  },
+];
+
+export const INITIAL_WASTE_LOGS = [
+  {
+    id: 'waste-01',
+    bookingCode: INITIAL_BOOKINGS[0].code,
+    item: 'Ervas frescas e tomate confit',
+    wastedQty: '120 g',
+    estimatedLoss: 14.5,
+    reason: 'Excedente natural de guarnição — aproveitado em caldo base.',
+    date: getRelativeIsoDate(-2),
+  },
+];
+
+export const INITIAL_AUDIT_LOGS = [
+  {
+    id: 'aud-01',
+    timestamp: new Date().toISOString(),
+    actorRole: 'admin' as const,
+    adminRole: 'super_admin' as const,
+    action: 'PLATFORM_BOOT',
+    entityType: 'system',
+    entityId: 'duchef-v3',
+    summary: 'Ambiente demonstrativo DuChef V3 inicializado com travas financeiras e LGPD.',
+  },
 ];

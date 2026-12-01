@@ -42,7 +42,10 @@ export default function CleanChatScreen() {
     chefs,
     bookings,
     sendMessage,
+    resendMessage,
     acceptProposalInChat,
+    decideExtraExpense,
+    blockUser,
     markConversationRead,
     showToast,
   } = useDuChef();
@@ -182,20 +185,42 @@ export default function CleanChatScreen() {
               onPress={() => router.push({ pathname: '/booking/new', params: { chefId: chef.id } })}
             />
           ) : null}
+          <Pressable
+            onPress={() => {
+              blockUser(
+                senderRole === 'pro' ? conv.clientName : chef.id,
+                senderRole === 'pro' ? conv.clientName : chef.name,
+                senderRole === 'pro' ? 'client' : 'pro',
+                'Bloqueio preventivo solicitado via chat'
+              );
+            }}
+            accessibilityLabel="Bloquear ou denunciar"
+            style={styles.backBtn}
+          >
+            <Ionicons name="shield-outline" size={20} color={palette.textSecondary} />
+          </Pressable>
         </View>
 
         {/* Booking Context Bar */}
         {relatedBooking ? (
-          <Pressable
-            onPress={() => router.push(`/booking/${relatedBooking.id}`)}
-            style={[styles.bookingStrip, { backgroundColor: palette.surfaceSecondary }]}
-          >
-            <Ionicons name="calendar-outline" size={15} color={palette.primary} />
-            <Text style={[styles.bookingStripTxt, { color: palette.text }]} numberOfLines={1}>
-              Reserva {relatedBooking.code} · {formatDateBR(relatedBooking.date)} · {relatedBooking.guests} pessoas
-            </Text>
-            <Text style={[styles.bookingLink, { color: palette.primary }]}>Ver</Text>
-          </Pressable>
+          <View style={[styles.bookingStrip, { backgroundColor: palette.surfaceSecondary }]}>
+            <Pressable
+              onPress={() => router.push(`/booking/${relatedBooking.id}`)}
+              style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+            >
+              <Ionicons name="calendar-outline" size={15} color={palette.primary} />
+              <Text style={[styles.bookingStripTxt, { color: palette.text }]} numberOfLines={1}>
+                Reserva {relatedBooking.code} · {formatDateBR(relatedBooking.date)} · {relatedBooking.guests} pessoas
+              </Text>
+              <Text style={[styles.bookingLink, { color: palette.primary }]}>Ver</Text>
+            </Pressable>
+            <Pressable
+              onPress={() => router.push(`/live/${relatedBooking.id}`)}
+              style={{ paddingHorizontal: 8, paddingVertical: 3 }}
+            >
+              <Text style={[styles.bookingLink, { color: palette.primary }]}>Live</Text>
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -295,7 +320,53 @@ export default function CleanChatScreen() {
                     </View>
                   ) : null}
 
-                  {msg.kind === 'text' ? (
+                  {msg.kind === 'extra_expense' && msg.extraExpenseData ? (
+                    <View style={[styles.richCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <StatusPill
+                        label={
+                          msg.extraExpenseData.status === 'aprovada'
+                            ? 'Despesa aprovada'
+                            : msg.extraExpenseData.status === 'recusada'
+                              ? 'Recusada'
+                              : 'Aprovação pendente'
+                        }
+                        tone={
+                          msg.extraExpenseData.status === 'aprovada'
+                            ? 'success'
+                            : msg.extraExpenseData.status === 'recusada'
+                              ? 'danger'
+                              : 'warning'
+                        }
+                      />
+                      <Text style={[styles.richTitle, { color: palette.text }]}>
+                        {msg.extraExpenseData.description}
+                      </Text>
+                      <Text style={[styles.richPrice, { color: palette.primary }]}>
+                        {formatBRL(msg.extraExpenseData.amount)}
+                      </Text>
+                      {msg.extraExpenseData.status === 'pendente' && relatedBooking && senderRole === 'client' ? (
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <Button
+                            label="Aprovar"
+                            size="sm"
+                            onPress={() =>
+                              decideExtraExpense(relatedBooking.id, msg.extraExpenseData!.expenseId, 'aprovada')
+                            }
+                          />
+                          <Button
+                            label="Recusar"
+                            size="sm"
+                            variant="outline"
+                            onPress={() =>
+                              decideExtraExpense(relatedBooking.id, msg.extraExpenseData!.expenseId, 'recusada')
+                            }
+                          />
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+
+                  {(msg.kind === 'text' || msg.kind === 'status_update' || msg.kind === 'change_request') ? (
                     <Text style={[styles.msgTxt, { color: isMine ? palette.primaryText : palette.text }]}>
                       {msg.text}
                     </Text>
@@ -309,8 +380,15 @@ export default function CleanChatScreen() {
                       ]}
                     >
                       {msg.timestamp}
+                      {msg.deliveryState === 'sending' ? ' · Enviando...' : msg.deliveryState === 'failed' ? ' · Falhou' : ''}
                     </Text>
-                    {isMine ? (
+                    {msg.deliveryState === 'failed' ? (
+                      <Pressable onPress={() => resendMessage(conv.id, msg.id)}>
+                        <Text style={[styles.timeTxt, { color: palette.warning, textDecorationLine: 'underline' }]}>
+                          Reenviar
+                        </Text>
+                      </Pressable>
+                    ) : isMine ? (
                       <Ionicons
                         name="checkmark-done"
                         size={14}

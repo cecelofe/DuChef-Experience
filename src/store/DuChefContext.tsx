@@ -7,18 +7,25 @@ import { EXPERIENCES as SEED_EXPERIENCES } from '@/src/data/experiences';
 import { INITIAL_REVIEWS as SEED_REVIEWS } from '@/src/data/reviews';
 import {
   INITIAL_ADMIN_CLIENTS,
+  INITIAL_AUDIT_LOGS,
   INITIAL_BOOKINGS,
+  INITIAL_CONSENTS,
   INITIAL_CONVERSATIONS,
   INITIAL_COUPONS,
+  INITIAL_DISPUTES,
+  INITIAL_FAVORITE_ADDRESSES,
+  INITIAL_NOTIFICATION_PREFS,
   INITIAL_NOTIFICATIONS,
   INITIAL_PAYOUTS,
   INITIAL_PLATFORM_SETTINGS,
   INITIAL_PRO_SETTINGS,
   INITIAL_PROPOSALS,
+  INITIAL_RECURRING_PLANS,
   INITIAL_REPORTS,
-  INITIAL_DISPUTES,
   INITIAL_SUPPORT_TICKETS,
   INITIAL_USER_PROFILE,
+  INITIAL_VERIFICATION_PROFILES,
+  INITIAL_WASTE_LOGS,
   PRO_PLANS,
 } from '@/src/data/seed';
 import {
@@ -28,16 +35,33 @@ import {
 } from '@/src/services/bookingRules';
 import {
   applyAcceptProposal,
+  applyAddOptionalTip,
+  applyAdvanceDemoLive,
+  applyAnonymizeUserAccount,
   applyCancelBooking,
   applyConfirmDietaryRestrictions,
   applyConfirmSimulatedPayment,
   applyCreateBooking,
+  applyCreateRecurringPlan,
+  applyCreateSafetyIncident,
+  applyDecideExtraExpense,
+  applyLogDeliveryAttempt,
   applyMarkPayoutPaid,
+  applyReportLiveDelay,
+  applyRequestExtraExpense,
+  applyShareTrustedContact,
   applySimulatedWithdrawal,
+  applyStartLiveSession,
+  applyStopLiveSession,
   applyUpdateBookingStatus,
+  applyUpdateLiveRealCoordinate,
   applyUpdateProposalStatus,
+  applyUpdateRecurringPlanStatus,
+  applyUpsertVerificationProfile,
+  applyVerifyBookingConfirmationCode,
   PersistedState,
 } from '@/src/services/domainStore';
+import { createAuditLogEntry } from '@/src/services/privacyAndAudit';
 import { fromCents, toCents } from '@/src/services/pricing';
 import { darkPalette, lightPalette, ThemeMode, ThemePalette } from '@/src/theme/tokens';
 import { computeServiceScheduleWindow, formatDateIso } from '@/src/utils/dates';
@@ -47,6 +71,8 @@ import {
   AdminPayout,
   AdminReport,
   AppNotification,
+  AuditLogEntry,
+  BlockedUserRecord,
   Booking,
   BookingAddon,
   BookingStatus,
@@ -54,23 +80,36 @@ import {
   ChatMessage,
   Chef,
   ChefMenu,
+  ConsentRecord,
   Conversation,
   Coupon,
   Dish,
   Experience,
+  FavoriteAddress,
   IngredientProvider,
+  LiveCoordinate,
+  LiveTrackingMode,
+  LiveTrackingSession,
+  NotificationPreferences,
   PlatformSettings,
+  ProfessionalVerificationProfile,
   ProPlan,
   ProSettings,
   QuoteProposal,
+  RecurrenceFrequency,
+  RecurringPlan,
   Review,
+  SafetyIncident,
+  ServiceModalityId,
   ShoppingItem,
   SupportTicket,
   UserProfile,
   UserRole,
+  WasteCostLog,
 } from '@/src/types/duchef';
 
-const STORAGE_KEY = '@duchef_v2_2_certified';
+const STORAGE_KEY = '@duchef_v3_marketplace_360';
+const LEGACY_V2_2_STORAGE_KEY = '@duchef_v2_2_certified';
 
 export interface ToastItem {
   id: string;
@@ -106,6 +145,16 @@ function createInitialState(): PersistedState {
       shoppingList: [...INITIAL_PRO_SETTINGS.shoppingList],
     },
     platformSettings: { ...INITIAL_PLATFORM_SETTINGS },
+    liveSessions: [],
+    favoriteAddresses: [...INITIAL_FAVORITE_ADDRESSES],
+    recurringPlans: [...INITIAL_RECURRING_PLANS],
+    verificationProfiles: [...INITIAL_VERIFICATION_PROFILES],
+    safetyIncidents: [],
+    blockedUsers: [],
+    wasteLogs: [...INITIAL_WASTE_LOGS],
+    notificationPrefs: { ...INITIAL_NOTIFICATION_PREFS },
+    consents: [...INITIAL_CONSENTS],
+    auditLogs: [...INITIAL_AUDIT_LOGS],
   };
 }
 
@@ -232,6 +281,52 @@ interface DuChefContextValue {
   updateReportStatus: (reportId: string, status: AdminReport['status']) => void;
   updateDisputeStatus: (disputeId: string, status: AdminDispute['status']) => void;
   updatePlatformSettings: (patch: Partial<PlatformSettings>) => void;
+
+  // V3 State & Smart Marketplace 360 Actions
+  liveSessions: LiveTrackingSession[];
+  favoriteAddresses: FavoriteAddress[];
+  recurringPlans: RecurringPlan[];
+  verificationProfiles: ProfessionalVerificationProfile[];
+  safetyIncidents: SafetyIncident[];
+  blockedUsers: BlockedUserRecord[];
+  wasteLogs: WasteCostLog[];
+  notificationPrefs: NotificationPreferences;
+  consents: ConsentRecord[];
+  auditLogs: AuditLogEntry[];
+
+  startLiveSession: (bookingId: string, mode: LiveTrackingMode) => { ok: boolean; sessionId?: string; message: string };
+  advanceDemoLive: (sessionId: string, stepDelta?: number) => void;
+  updateLiveRealCoordinate: (sessionId: string, coord: LiveCoordinate) => void;
+  reportLiveDelay: (sessionId: string, delayMinutes: number, reason: string) => void;
+  stopLiveSession: (sessionId: string, reason?: 'arrived' | 'delivered' | 'cancelled' | 'manual_stop') => void;
+
+  verifyBookingConfirmationCode: (bookingId: string, purpose: 'chegada' | 'entrega', code: string) => { ok: boolean; message: string };
+  logDeliveryAttempt: (bookingId: string, outcome: 'destinatario_ausente' | 'reagendado', note: string, absentAction?: 'aguardar_15_min' | 'deixar_portaria' | 'reagendar') => void;
+  shareTrustedContact: (bookingId: string, contactName: string, contactPhone: string) => boolean;
+  requestExtraExpense: (bookingId: string, description: string, amount: number, receiptLabel?: string) => boolean;
+  decideExtraExpense: (bookingId: string, expenseId: string, decision: 'aprovada' | 'recusada') => void;
+  addOptionalTip: (bookingId: string, amount: number) => boolean;
+  addFavoriteAddress: (addr: Omit<FavoriteAddress, 'id'>) => void;
+  removeFavoriteAddress: (addressId: string) => void;
+  createRecurringPlan: (input: {
+    chefId: string;
+    modalityId: ServiceModalityId;
+    frequency: RecurrenceFrequency;
+    startDateIso: string;
+    time: string;
+    guests: number;
+    estimatedPerOccurrence: number;
+  }) => boolean;
+  updateRecurringPlanStatus: (planId: string, status: 'ativa' | 'pausada' | 'cancelada') => void;
+  reportSafetyIncident: (input: Omit<SafetyIncident, 'id' | 'status' | 'createdAt'>) => SupportTicket;
+  blockUser: (targetId: string, targetName: string, targetRole: 'client' | 'pro', reason: string) => void;
+  submitVerificationProfile: (profile: ProfessionalVerificationProfile) => void;
+  reviewVerificationProfile: (chefId: string, docStatus: 'pendente_demo' | 'revisado_demo', approval: Chef['approvalStatus'], note: string) => void;
+  logWasteCost: (entry: Omit<WasteCostLog, 'id' | 'date'>) => void;
+  updateNotificationPrefs: (patch: Partial<NotificationPreferences>) => void;
+  recordConsent: (key: ConsentRecord['key'], granted: boolean) => void;
+  anonymizeAccountDemo: () => void;
+  resendMessage: (conversationId: string, messageId: string) => void;
 
   // Demo utilities & Toasts
   resetDemoData: () => Promise<void>;
@@ -378,6 +473,27 @@ export function migratePersistedState(
       ...fallback.platformSettings,
       ...(parsed.platformSettings ?? {}),
     },
+    liveSessions: Array.isArray(parsed.liveSessions) ? parsed.liveSessions : fallback.liveSessions,
+    favoriteAddresses: Array.isArray(parsed.favoriteAddresses)
+      ? parsed.favoriteAddresses
+      : fallback.favoriteAddresses,
+    recurringPlans: Array.isArray(parsed.recurringPlans)
+      ? parsed.recurringPlans
+      : fallback.recurringPlans,
+    verificationProfiles: Array.isArray(parsed.verificationProfiles)
+      ? parsed.verificationProfiles
+      : fallback.verificationProfiles,
+    safetyIncidents: Array.isArray(parsed.safetyIncidents)
+      ? parsed.safetyIncidents
+      : fallback.safetyIncidents,
+    blockedUsers: Array.isArray(parsed.blockedUsers) ? parsed.blockedUsers : fallback.blockedUsers,
+    wasteLogs: Array.isArray(parsed.wasteLogs) ? parsed.wasteLogs : fallback.wasteLogs,
+    notificationPrefs: {
+      ...fallback.notificationPrefs,
+      ...(parsed.notificationPrefs ?? {}),
+    },
+    consents: Array.isArray(parsed.consents) ? parsed.consents : fallback.consents,
+    auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : fallback.auditLogs,
   };
 }
 
@@ -416,7 +532,9 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     let active = true;
     (async () => {
       try {
-        const raw = await AsyncStorage.getItem(STORAGE_KEY);
+        const raw =
+          (await AsyncStorage.getItem(STORAGE_KEY)) ??
+          (await AsyncStorage.getItem(LEGACY_V2_2_STORAGE_KEY));
         if (raw && active) {
           const parsed = JSON.parse(raw) as Partial<PersistedState>;
           commitState((prev) => migratePersistedState(parsed, prev));
@@ -1148,9 +1266,329 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     [commitState, showToast]
   );
 
+  const startLiveSession = useCallback(
+    (bookingId: string, mode: LiveTrackingMode) => {
+      const res = applyStartLiveSession(stateRef.current, bookingId, mode);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, sessionId: res.sessionId, message: res.message };
+    },
+    [commitState, showToast]
+  );
+
+  const advanceDemoLive = useCallback(
+    (sessionId: string, stepDelta = 0.2) => {
+      const res = applyAdvanceDemoLive(stateRef.current, sessionId, stepDelta);
+      if (res.ok) commitState(res.state);
+    },
+    [commitState]
+  );
+
+  const updateLiveRealCoordinate = useCallback(
+    (sessionId: string, coord: LiveCoordinate) => {
+      const res = applyUpdateLiveRealCoordinate(stateRef.current, sessionId, coord);
+      if (res.ok) commitState(res.state);
+    },
+    [commitState]
+  );
+
+  const reportLiveDelay = useCallback(
+    (sessionId: string, delayMinutes: number, reason: string) => {
+      const res = applyReportLiveDelay(stateRef.current, sessionId, delayMinutes, reason);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const stopLiveSession = useCallback(
+    (sessionId: string, reason: 'arrived' | 'delivered' | 'cancelled' | 'manual_stop' = 'manual_stop') => {
+      const res = applyStopLiveSession(stateRef.current, sessionId, reason);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const verifyBookingConfirmationCode = useCallback(
+    (bookingId: string, purpose: 'chegada' | 'entrega', code: string) => {
+      const res = applyVerifyBookingConfirmationCode(stateRef.current, bookingId, purpose, code);
+      commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, message: res.message };
+    },
+    [commitState, showToast]
+  );
+
+  const logDeliveryAttempt = useCallback(
+    (
+      bookingId: string,
+      outcome: 'destinatario_ausente' | 'reagendado',
+      note: string,
+      absentAction?: 'aguardar_15_min' | 'deixar_portaria' | 'reagendar'
+    ) => {
+      const res = applyLogDeliveryAttempt(stateRef.current, bookingId, outcome, note, absentAction);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const shareTrustedContact = useCallback(
+    (bookingId: string, contactName: string, contactPhone: string) => {
+      const res = applyShareTrustedContact(stateRef.current, bookingId, contactName, contactPhone);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
+    },
+    [commitState, showToast]
+  );
+
+  const requestExtraExpense = useCallback(
+    (bookingId: string, description: string, amount: number, receiptLabel?: string) => {
+      const res = applyRequestExtraExpense(stateRef.current, bookingId, {
+        description,
+        amount,
+        receiptLabel,
+      });
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
+    },
+    [commitState, showToast]
+  );
+
+  const decideExtraExpense = useCallback(
+    (bookingId: string, expenseId: string, decision: 'aprovada' | 'recusada') => {
+      const res = applyDecideExtraExpense(stateRef.current, bookingId, expenseId, decision);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const addOptionalTip = useCallback(
+    (bookingId: string, amount: number) => {
+      const res = applyAddOptionalTip(stateRef.current, bookingId, amount);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
+    },
+    [commitState, showToast]
+  );
+
+  const addFavoriteAddress = useCallback(
+    (addr: Omit<FavoriteAddress, 'id'>) => {
+      const full: FavoriteAddress = { ...addr, id: generateUniqueId('addr') };
+      commitState((s) => ({ ...s, favoriteAddresses: [full, ...s.favoriteAddresses] }));
+      showToast('Endereço salvo!', addr.label);
+    },
+    [commitState, showToast]
+  );
+
+  const removeFavoriteAddress = useCallback(
+    (addressId: string) => {
+      commitState((s) => ({
+        ...s,
+        favoriteAddresses: s.favoriteAddresses.filter((a) => a.id !== addressId),
+      }));
+    },
+    [commitState]
+  );
+
+  const createRecurringPlan = useCallback(
+    (input: {
+      chefId: string;
+      modalityId: ServiceModalityId;
+      frequency: RecurrenceFrequency;
+      startDateIso: string;
+      time: string;
+      guests: number;
+      estimatedPerOccurrence: number;
+    }) => {
+      const res = applyCreateRecurringPlan(stateRef.current, input);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
+    },
+    [commitState, showToast]
+  );
+
+  const updateRecurringPlanStatus = useCallback(
+    (planId: string, status: 'ativa' | 'pausada' | 'cancelada') => {
+      const res = applyUpdateRecurringPlanStatus(stateRef.current, planId, status);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const reportSafetyIncident = useCallback(
+    (input: Omit<SafetyIncident, 'id' | 'status' | 'createdAt'>): SupportTicket => {
+      const res = applyCreateSafetyIncident(stateRef.current, input);
+      commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ticket;
+    },
+    [commitState, showToast]
+  );
+
+  const blockUser = useCallback(
+    (targetId: string, targetName: string, targetRole: 'client' | 'pro', reason: string) => {
+      commitState((s) => {
+        if (s.blockedUsers.some((b) => b.targetId === targetId)) return s;
+        const rec: BlockedUserRecord = {
+          id: generateUniqueId('blk'),
+          targetId,
+          targetName,
+          targetRole,
+          reason: reason.trim() || 'Bloqueio preventivo solicitado pelo usuário.',
+          createdAt: formatDateIso(new Date()),
+        };
+        const audit = createAuditLogEntry({
+          actorRole: s.role === 'pro' ? 'pro' : 'client',
+          action: 'USER_BLOCKED_LOCAL',
+          entityType: targetRole,
+          entityId: targetId,
+          summary: `Bloqueio de segurança registrado para ${targetName}.`,
+        });
+        return {
+          ...s,
+          blockedUsers: [rec, ...s.blockedUsers],
+          auditLogs: [audit, ...s.auditLogs].slice(0, 80),
+        };
+      });
+      showToast('Usuário bloqueado na demonstração', targetName, 'info');
+    },
+    [commitState, showToast]
+  );
+
+  const submitVerificationProfile = useCallback(
+    (profile: ProfessionalVerificationProfile) => {
+      const res = applyUpsertVerificationProfile(stateRef.current, profile);
+      commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+    },
+    [commitState, showToast]
+  );
+
+  const reviewVerificationProfile = useCallback(
+    (
+      chefId: string,
+      docStatus: 'pendente_demo' | 'revisado_demo',
+      approval: Chef['approvalStatus'],
+      note: string
+    ) => {
+      commitState((s) => ({
+        ...s,
+        chefs: s.chefs.map((c) =>
+          c.id === chefId ? { ...c, approvalStatus: approval, demoCurated: approval === 'approved' } : c
+        ),
+        verificationProfiles: s.verificationProfiles.map((p) =>
+          p.chefId === chefId
+            ? {
+                ...p,
+                sanitaryDocStatus: docStatus,
+                reviewerNote: note.trim() || p.reviewerNote,
+                reviewedBy: `Admin (${s.platformSettings.activeAdminRole})`,
+                reviewedAt: formatDateIso(new Date()),
+              }
+            : p
+        ),
+        auditLogs: [
+          createAuditLogEntry({
+            actorRole: 'admin',
+            adminRole: s.platformSettings.activeAdminRole,
+            action: 'VERIFICATION_REVIEWED_DEMO',
+            entityType: 'chef',
+            entityId: chefId,
+            summary: `Chef ${chefId} -> ${approval} / doc ${docStatus}.`,
+          }),
+          ...s.auditLogs,
+        ].slice(0, 80),
+      }));
+      showToast('Revisão documental registrada', `Chef marcado como ${approval}.`);
+    },
+    [commitState, showToast]
+  );
+
+  const logWasteCost = useCallback(
+    (entry: Omit<WasteCostLog, 'id' | 'date'>) => {
+      const full: WasteCostLog = {
+        ...entry,
+        id: generateUniqueId('waste'),
+        date: formatDateIso(new Date()),
+      };
+      commitState((s) => ({ ...s, wasteLogs: [full, ...s.wasteLogs] }));
+      showToast('Registro de desperdício salvo', entry.item);
+    },
+    [commitState, showToast]
+  );
+
+  const updateNotificationPrefs = useCallback(
+    (patch: Partial<NotificationPreferences>) => {
+      commitState((s) => ({
+        ...s,
+        notificationPrefs: { ...s.notificationPrefs, ...patch },
+      }));
+      showToast('Preferências atualizadas', 'Alertas locais configurados.');
+    },
+    [commitState, showToast]
+  );
+
+  const recordConsent = useCallback(
+    (key: ConsentRecord['key'], granted: boolean) => {
+      const nowIso = new Date().toISOString();
+      commitState((s) => ({
+        ...s,
+        consents: s.consents.map((c) =>
+          c.key === key ? { ...c, granted, recordedAt: nowIso } : c
+        ),
+        auditLogs: [
+          createAuditLogEntry({
+            actorRole: s.role,
+            action: granted ? 'CONSENT_GRANTED' : 'CONSENT_REVOKED',
+            entityType: 'consent',
+            entityId: key,
+            summary: `Consentimento ${key} = ${String(granted)}`,
+          }),
+          ...s.auditLogs,
+        ].slice(0, 80),
+      }));
+    },
+    [commitState]
+  );
+
+  const anonymizeAccountDemo = useCallback(() => {
+    const res = applyAnonymizeUserAccount(stateRef.current);
+    commitState(res.state);
+    showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+  }, [commitState, showToast]);
+
+  const resendMessage = useCallback(
+    (conversationId: string, messageId: string) => {
+      commitState((s) => ({
+        ...s,
+        conversations: s.conversations.map((conv) =>
+          conv.id === conversationId
+            ? {
+                ...conv,
+                messages: conv.messages.map((m) =>
+                  m.id === messageId ? { ...m, deliveryState: 'sent' } : m
+                ),
+              }
+            : conv
+        ),
+      }));
+      showToast('Mensagem reenviada', 'Entrega confirmada no chat demonstrativo.');
+    },
+    [commitState, showToast]
+  );
+
   const resetDemoData = useCallback(async () => {
     try {
       await AsyncStorage.removeItem(STORAGE_KEY);
+      await AsyncStorage.removeItem(LEGACY_V2_2_STORAGE_KEY);
     } catch {
       // ignore
     }
@@ -1226,6 +1664,40 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     updateReportStatus,
     updateDisputeStatus,
     updatePlatformSettings,
+    liveSessions: state.liveSessions,
+    favoriteAddresses: state.favoriteAddresses,
+    recurringPlans: state.recurringPlans,
+    verificationProfiles: state.verificationProfiles,
+    safetyIncidents: state.safetyIncidents,
+    blockedUsers: state.blockedUsers,
+    wasteLogs: state.wasteLogs,
+    notificationPrefs: state.notificationPrefs,
+    consents: state.consents,
+    auditLogs: state.auditLogs,
+    startLiveSession,
+    advanceDemoLive,
+    updateLiveRealCoordinate,
+    reportLiveDelay,
+    stopLiveSession,
+    verifyBookingConfirmationCode,
+    logDeliveryAttempt,
+    shareTrustedContact,
+    requestExtraExpense,
+    decideExtraExpense,
+    addOptionalTip,
+    addFavoriteAddress,
+    removeFavoriteAddress,
+    createRecurringPlan,
+    updateRecurringPlanStatus,
+    reportSafetyIncident,
+    blockUser,
+    submitVerificationProfile,
+    reviewVerificationProfile,
+    logWasteCost,
+    updateNotificationPrefs,
+    recordConsent,
+    anonymizeAccountDemo,
+    resendMessage,
     resetDemoData,
     toast,
     showToast,

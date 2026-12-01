@@ -4,7 +4,13 @@ import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, Chip, CleanImage, Divider, EmptyState, ErrorBanner, StatusPill } from '@/src/components/ui/CleanPrimitives';
-import { matchChefsForRequest, MatchedChefItem } from '@/src/services/aiEngine';
+import {
+  compareCommercialProposals,
+  detectMissingBookingRequirements,
+  generateWeeklyMealPlanSuggestion,
+  matchChefsForRequest,
+  MatchedChefItem,
+} from '@/src/services/aiEngine';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
 
@@ -19,9 +25,11 @@ export default function FindChefScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { palette, chefs, experiences, bookings, userProfile, platformSettings } = useDuChef();
+  const { palette, chefs, experiences, bookings, proposals, userProfile, platformSettings } = useDuChef();
 
   const [mode, setMode] = useState<'natural' | 'guided'>('natural');
+  const [showCompare, setShowCompare] = useState(false);
+  const [showWeeklyPlanner, setShowWeeklyPlanner] = useState(false);
   const [queryText, setQueryText] = useState(
     params.q || 'Quero um churrasqueiro para 15 pessoas no domingo.'
   );
@@ -441,6 +449,85 @@ export default function FindChefScreen() {
               ))}
             </View>
           ) : null}
+
+          <Divider />
+
+          {/* V3 AI Gastronomic Helpers (Transparent, Non-fabricating) */}
+          {(() => {
+            const missingReqs = detectMissingBookingRequirements(
+              mode === 'guided'
+                ? {
+                    city: userProfile.city,
+                    guests: guidedGuests,
+                    budget: guidedBudget,
+                    datePreference: guidedDatePref,
+                    timeSlot: guidedTimeSlot,
+                    restrictions: guidedRestrictions,
+                  }
+                : { city: userProfile.city, query: queryText }
+            );
+            const comparison = compareCommercialProposals(proposals);
+            const sampleChef = result.exactMatches[0]?.chef ?? result.alternativeSuggestions[0]?.chef ?? chefs[0];
+            const weeklyPlan = sampleChef
+              ? generateWeeklyMealPlanSuggestion(sampleChef, mode === 'guided' ? guidedGuests : result.guests, guidedRestrictions)
+              : null;
+
+            return (
+              <View style={{ gap: 12 }}>
+                {missingReqs.length > 0 && mode === 'natural' ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>Informações faltantes detectadas pela IA</Text>
+                    <Text style={[styles.chefMeta, { color: palette.textSecondary }]}>
+                      Para evitar suposições, informe no pedido: {missingReqs.join(' · ')}.
+                    </Text>
+                  </View>
+                ) : null}
+
+                <View style={styles.btnRow}>
+                  <Button
+                    label={showCompare ? 'Ocultar comparador' : `Comparar propostas (${comparison.items.length})`}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setShowCompare((v) => !v)}
+                    style={{ flex: 1 }}
+                  />
+                  <Button
+                    label={showWeeklyPlanner ? 'Ocultar plano semanal' : 'Planejador semanal (Demo)'}
+                    variant="outline"
+                    size="sm"
+                    onPress={() => setShowWeeklyPlanner((v) => !v)}
+                    style={{ flex: 1 }}
+                  />
+                </View>
+
+                {showCompare && comparison.items.length > 0 ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>Comparador transparente de propostas</Text>
+                    {comparison.items.map((p) => (
+                      <View key={p.code} style={styles.rowBetween}>
+                        <Text style={[styles.chefMeta, { color: palette.text, flex: 1 }]}>
+                          {p.code} · {p.menuTitle} ({p.guests}p) · {p.allergiesLabel}
+                        </Text>
+                        <Text style={[styles.menuPrice, { color: comparison.lowestTotalCode === p.code ? palette.success : palette.primary }]}>
+                          {formatBRL(p.totalPrice)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {showWeeklyPlanner && weeklyPlan ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>{weeklyPlan.title}</Text>
+                    {weeklyPlan.days.map((d) => (
+                      <Text key={d} style={[styles.chefMeta, { color: palette.textSecondary }]}>• {d}</Text>
+                    ))}
+                    <Text style={[styles.chefMeta, { color: palette.warning }]}>{weeklyPlan.dietaryNote}</Text>
+                  </View>
+                ) : null}
+              </View>
+            );
+          })()}
         </View>
       </ScrollView>
     </View>

@@ -42,6 +42,8 @@ function AppNavigator() {
         <Stack.Screen name="booking/new" />
         <Stack.Screen name="booking/[id]" />
         <Stack.Screen name="chat/[id]" />
+        <Stack.Screen name="live/[bookingId]" />
+        <Stack.Screen name="help" />
       </Stack>
       <ToastBanner />
     </View>

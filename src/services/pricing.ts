@@ -38,7 +38,9 @@ export interface PriceBreakdownInput {
   addons: BookingAddon[];
   distanceKm?: number;
   travelFeeOverrideCents?: number;
+  deliveryFee?: number;
   coupon?: Coupon | null;
+  discountFundingRule?: 'platform' | 'split_50_50';
   /** Percentage of chef commission retained from chef gross subtotal (default 10%). */
   commissionPercent?: number;
   /** Client service fee percentage charged at checkout (default 5%). */
@@ -50,11 +52,14 @@ export interface PriceBreakdownResult {
   baseSubtotalCents: number;
   ingredientsCostCents: number;
   travelFeeCents: number;
+  deliveryFeeCents: number;
   addonsTotalCents: number;
   subtotalBeforeFeeCents: number;
   platformFeeCents: number;
   platformCommissionCents: number;
   discountAmountCents: number;
+  discountPlatformShareCents: number;
+  discountChefShareCents: number;
   totalPriceCents: number;
   chefNetPayoutCents: number;
   pricePerGuestFinalCents: number;
@@ -63,6 +68,7 @@ export interface PriceBreakdownResult {
   baseSubtotal: number;
   ingredientsCost: number;
   travelFee: number;
+  deliveryFee: number;
   addonsTotal: number;
   subtotalBeforeFee: number;
   platformFee: number;
@@ -96,15 +102,19 @@ export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdow
     0
   );
 
+  const deliveryFeeCents =
+    typeof input.deliveryFee === 'number' && Number.isFinite(input.deliveryFee)
+      ? Math.max(0, toCents(input.deliveryFee))
+      : 0;
+
   const subtotalBeforeFeeCents =
-    baseSubtotalCents + ingredientsCostCents + travelFeeCents + addonsTotalCents;
+    baseSubtotalCents + ingredientsCostCents + travelFeeCents + deliveryFeeCents + addonsTotalCents;
 
   const serviceFeeRate = Math.min(25, Math.max(0, input.clientServiceFeePercent ?? 5));
   const platformFeeCents = Math.round((subtotalBeforeFeeCents * serviceFeeRate) / 100);
 
   const commissionRate = Math.min(35, Math.max(0, input.commissionPercent ?? 10));
   const platformCommissionCents = Math.round((subtotalBeforeFeeCents * commissionRate) / 100);
-  const chefNetPayoutCents = Math.max(0, subtotalBeforeFeeCents - platformCommissionCents);
 
   let discountAmountCents = 0;
   if (
@@ -124,6 +134,14 @@ export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdow
     }
   }
 
+  const discountChefShareCents =
+    input.discountFundingRule === 'split_50_50' ? Math.floor(discountAmountCents / 2) : 0;
+  const discountPlatformShareCents = discountAmountCents - discountChefShareCents;
+  const chefNetPayoutCents = Math.max(
+    0,
+    subtotalBeforeFeeCents - platformCommissionCents - discountChefShareCents
+  );
+
   const totalPriceCents = Math.max(
     0,
     subtotalBeforeFeeCents + platformFeeCents - discountAmountCents
@@ -134,11 +152,14 @@ export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdow
     baseSubtotalCents,
     ingredientsCostCents,
     travelFeeCents,
+    deliveryFeeCents,
     addonsTotalCents,
     subtotalBeforeFeeCents,
     platformFeeCents,
     platformCommissionCents,
     discountAmountCents,
+    discountPlatformShareCents,
+    discountChefShareCents,
     totalPriceCents,
     chefNetPayoutCents,
     pricePerGuestFinalCents,
@@ -146,6 +167,7 @@ export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdow
     baseSubtotal: fromCents(baseSubtotalCents),
     ingredientsCost: fromCents(ingredientsCostCents),
     travelFee: fromCents(travelFeeCents),
+    deliveryFee: fromCents(deliveryFeeCents),
     addonsTotal: fromCents(addonsTotalCents),
     subtotalBeforeFee: fromCents(subtotalBeforeFeeCents),
     platformFee: fromCents(platformFeeCents),
@@ -203,11 +225,14 @@ export function buildNegotiatedProposalPricing(input: {
     baseSubtotalCents,
     ingredientsCostCents,
     travelFeeCents,
+    deliveryFeeCents: 0,
     addonsTotalCents,
     subtotalBeforeFeeCents,
     platformFeeCents,
     platformCommissionCents,
     discountAmountCents: 0,
+    discountPlatformShareCents: 0,
+    discountChefShareCents: 0,
     totalPriceCents,
     chefNetPayoutCents,
     pricePerGuestFinalCents,
@@ -215,6 +240,7 @@ export function buildNegotiatedProposalPricing(input: {
     baseSubtotal: fromCents(baseSubtotalCents),
     ingredientsCost: fromCents(ingredientsCostCents),
     travelFee: fromCents(travelFeeCents),
+    deliveryFee: 0,
     addonsTotal: fromCents(addonsTotalCents),
     subtotalBeforeFee: fromCents(subtotalBeforeFeeCents),
     platformFee: fromCents(platformFeeCents),

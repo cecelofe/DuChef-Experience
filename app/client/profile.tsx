@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
-import React, { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import React, { useMemo, useState } from 'react';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CleanChefCard } from '@/src/components/ui/CleanChefCard';
 import { Button, Chip, Divider, EmptyState, SectionTitle } from '@/src/components/ui/CleanPrimitives';
@@ -19,13 +19,61 @@ export default function ClientProfileScreen() {
     chefs,
     categories,
     favoriteChefIds,
+    favoriteAddresses,
+    bookings,
+    proposals,
+    recurringPlans,
+    supportTickets,
+    safetyIncidents,
+    notificationPrefs,
+    consents,
     notifications,
     markAllNotificationsRead,
+    addFavoriteAddress,
+    removeFavoriteAddress,
+    updateNotificationPrefs,
+    recordConsent,
+    anonymizeAccountDemo,
     setRole,
     resetDemoData,
   } = useDuChef();
 
   const [showFavs, setShowFavs] = useState(false);
+  const [showAddresses, setShowAddresses] = useState(false);
+  const [newLabel, setNewLabel] = useState('');
+  const [newAddr, setNewAddr] = useState('');
+  const [showPrivacy, setShowPrivacy] = useState(false);
+  const [exportModal, setExportModal] = useState(false);
+
+  const exportJson = useMemo(() => {
+    const activeName = userProfile.name;
+    return JSON.stringify(
+      {
+        exportedAt: new Date().toISOString(),
+        disclaimer:
+          'Exportação demonstrativa local (LGPD). Operação comercial requer política jurídica formal e backend seguro.',
+        profile: userProfile,
+        favoriteAddresses,
+        consents,
+        myBookings: bookings.filter((b) => b.clientName === activeName),
+        myProposals: proposals.filter((p) => p.clientName === activeName),
+        myRecurringPlans: recurringPlans.filter((r) => r.clientName === activeName),
+        mySupportTickets: supportTickets.filter((t) => t.requester === activeName),
+        mySafetyIncidents: safetyIncidents.filter((i) => i.reporterName === activeName),
+      },
+      null,
+      2
+    );
+  }, [
+    userProfile,
+    favoriteAddresses,
+    consents,
+    bookings,
+    proposals,
+    recurringPlans,
+    supportTickets,
+    safetyIncidents,
+  ]);
 
   const favChefs = chefs.filter((c) => favoriteChefIds.includes(c.id));
   const clientNotifs = notifications.filter((n) => n.audience === 'client' || n.audience === 'all');
@@ -150,6 +198,147 @@ export default function ClientProfileScreen() {
 
           <Divider />
 
+          {/* Endereços Favoritos */}
+          <View style={{ gap: 10 }}>
+            <SectionTitle
+              title={`Endereços salvos (${favoriteAddresses.length})`}
+              actionLabel={showAddresses ? 'Ocultar' : 'Gerenciar'}
+              onAction={() => setShowAddresses((v) => !v)}
+            />
+            {showAddresses ? (
+              <View style={{ gap: 10 }}>
+                {favoriteAddresses.map((addr) => (
+                  <View
+                    key={addr.id}
+                    style={[styles.notifRow, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}
+                  >
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.notifTitle, { color: palette.text }]}>{addr.label}</Text>
+                      <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                        {addr.street} · {addr.neighborhood}, {addr.city}
+                      </Text>
+                    </View>
+                    <Button
+                      label="Remover"
+                      size="sm"
+                      variant="outline"
+                      onPress={() => removeFavoriteAddress(addr.id)}
+                    />
+                  </View>
+                ))}
+                <TextInput
+                  value={newLabel}
+                  onChangeText={setNewLabel}
+                  placeholder="Rótulo (ex: Casa de Praia)"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary }]}
+                />
+                <TextInput
+                  value={newAddr}
+                  onChangeText={setNewAddr}
+                  placeholder="Rua, número · Bairro · Cidade"
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary }]}
+                />
+                <Button
+                  label="Salvar endereço"
+                  size="sm"
+                  onPress={() => {
+                    if (newLabel.trim() && newAddr.trim().length >= 6) {
+                      addFavoriteAddress({
+                        label: newLabel.trim(),
+                        street: newAddr.trim(),
+                        neighborhood: userProfile.neighborhood,
+                        city: userProfile.city,
+                      });
+                      setNewLabel('');
+                      setNewAddr('');
+                    }
+                  }}
+                />
+              </View>
+            ) : null}
+          </View>
+
+          <Divider />
+
+          {/* Preferências de notificação */}
+          <View style={{ gap: 12 }}>
+            <SectionTitle title="Preferências de notificação" />
+            {(
+              [
+                { key: 'bookings' as const, label: 'Status de reservas e solicitações' },
+                { key: 'liveTracking' as const, label: 'DuChef Live (chegada e entregas)' },
+                { key: 'proposals' as const, label: 'Propostas comerciais e orçamentos' },
+                { key: 'delays' as const, label: 'Alertas de atraso ou ajuste logístico' },
+              ] as const
+            ).map((pref) => (
+              <View key={pref.key} style={styles.rowBetween}>
+                <Text style={[styles.sub, { color: palette.text, flex: 1 }]}>{pref.label}</Text>
+                <Switch
+                  value={notificationPrefs[pref.key]}
+                  onValueChange={(v) => updateNotificationPrefs({ [pref.key]: v })}
+                  trackColor={{ false: palette.borderStrong, true: palette.primary }}
+                />
+              </View>
+            ))}
+          </View>
+
+          <Divider />
+
+          {/* Privacidade & LGPD */}
+          <View style={{ gap: 10 }}>
+            <SectionTitle
+              title="Privacidade & LGPD (Demo)"
+              actionLabel={showPrivacy ? 'Ocultar' : 'Configurar'}
+              onAction={() => setShowPrivacy((v) => !v)}
+            />
+            {showPrivacy ? (
+              <View style={{ gap: 10 }}>
+                {consents.map((c) => {
+                  const CONSENT_LABEL: Record<string, string> = {
+                    termos_uso: 'Termos de uso (Demo)',
+                    politica_privacidade: 'Política de privacidade e LGPD',
+                    localizacao_foreground: 'Localização em primeiro plano (DuChef Live)',
+                    notificacoes: 'Notificações operacionais',
+                  };
+                  return (
+                    <View key={c.key} style={styles.rowBetween}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.notifTitle, { color: palette.text }]}>
+                          {CONSENT_LABEL[c.key] ?? c.key}
+                        </Text>
+                        <Text style={[styles.time, { color: palette.textMuted }]}>Versão {c.version}</Text>
+                      </View>
+                      <Switch
+                        value={c.granted}
+                        onValueChange={(val) => recordConsent(c.key, val)}
+                        trackColor={{ false: palette.borderStrong, true: palette.primary }}
+                      />
+                    </View>
+                  );
+                })}
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <Button
+                    label="Exportar meus dados (JSON)"
+                    size="sm"
+                    variant="outline"
+                    icon="download-outline"
+                    onPress={() => setExportModal(true)}
+                  />
+                  <Button
+                    label="Anonimizar conta (Demo)"
+                    size="sm"
+                    variant="danger"
+                    onPress={anonymizeAccountDemo}
+                  />
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          <Divider />
+
           {/* Settings & Demo Controls */}
           <View style={{ gap: 14 }}>
             <View style={styles.rowBetween}>
@@ -167,6 +356,13 @@ export default function ClientProfileScreen() {
             </View>
 
             <View style={{ gap: 10 }}>
+              <Button
+                label="Central de Ajuda & Segurança"
+                variant="outline"
+                icon="help-buoy-outline"
+                onPress={() => router.push('/help')}
+                fullWidth
+              />
               <Button
                 label="Alternar para Área do Chef (DuChef Pro)"
                 variant="outline"
@@ -206,6 +402,23 @@ export default function ClientProfileScreen() {
           </View>
         </View>
       </ScrollView>
+
+      <Modal visible={exportModal} animationType="slide" transparent>
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <SectionTitle
+              title="Exportação de dados (LGPD Demo)"
+              actionLabel="Fechar"
+              onAction={() => setExportModal(false)}
+            />
+            <ScrollView style={{ maxHeight: 360 }}>
+              <Text selectable style={[styles.jsonTxt, { color: palette.text }]}>
+                {exportJson}
+              </Text>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -223,6 +436,10 @@ const styles = StyleSheet.create({
   notifRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: Radii.md, borderWidth: 1 },
   notifTitle: { fontFamily: Fonts.semiBold, fontSize: 14.5 },
   time: { fontFamily: Fonts.regular, fontSize: 12.5 },
-  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   settingTitle: { fontFamily: Fonts.semiBold, fontSize: 15.5 },
+  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 12, paddingVertical: 10, fontFamily: Fonts.regular, fontSize: 14 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', padding: 18 },
+  modalCard: { borderRadius: Radii.lg, borderWidth: 1, padding: 18, maxWidth: 640, width: '100%', alignSelf: 'center', gap: 12 },
+  jsonTxt: { fontFamily: Fonts.regular, fontSize: 12, lineHeight: 18 },
 });

@@ -5,21 +5,34 @@ import { EXPERIENCES } from '@/src/data/experiences';
 import { INITIAL_REVIEWS } from '@/src/data/reviews';
 import {
   INITIAL_ADMIN_CLIENTS,
+  INITIAL_AUDIT_LOGS,
   INITIAL_BOOKINGS,
+  INITIAL_CONSENTS,
   INITIAL_CONVERSATIONS,
   INITIAL_COUPONS,
   INITIAL_DISPUTES,
+  INITIAL_FAVORITE_ADDRESSES,
+  INITIAL_NOTIFICATION_PREFS,
   INITIAL_NOTIFICATIONS,
   INITIAL_PAYOUTS,
   INITIAL_PLATFORM_SETTINGS,
   INITIAL_PRO_SETTINGS,
   INITIAL_PROPOSALS,
+  INITIAL_RECURRING_PLANS,
   INITIAL_REPORTS,
   INITIAL_SUPPORT_TICKETS,
   INITIAL_USER_PROFILE,
+  INITIAL_VERIFICATION_PROFILES,
+  INITIAL_WASTE_LOGS,
   PRO_PLANS,
 } from '@/src/data/seed';
-import { generateProAIResponse, matchChefsForRequest } from '@/src/services/aiEngine';
+import {
+  compareCommercialProposals,
+  detectMissingBookingRequirements,
+  generateProAIResponse,
+  generateWeeklyMealPlanSuggestion,
+  matchChefsForRequest,
+} from '@/src/services/aiEngine';
 import {
   canTransitionBookingStatus,
   generateUniqueBookingCode,
@@ -30,17 +43,40 @@ import {
 } from '@/src/services/bookingRules';
 import {
   applyAcceptProposal,
+  applyAddOptionalTip,
+  applyAdvanceDemoLive,
+  applyAnonymizeUserAccount,
   applyCancelBooking,
   applyConfirmDietaryRestrictions,
   applyConfirmSimulatedPayment,
   applyCreateBooking,
+  applyCreateRecurringPlan,
+  applyCreateSafetyIncident,
+  applyDecideExtraExpense,
+  applyLogDeliveryAttempt,
   applyMarkPayoutPaid,
+  applyReportLiveDelay,
+  applyRequestExtraExpense,
+  applyShareTrustedContact,
   applySimulatedWithdrawal,
+  applyStartLiveSession,
+  applyStopLiveSession,
   applyUpdateBookingStatus,
+  applyUpdateLiveRealCoordinate,
   applyUpdateProposalStatus,
+  applyUpdateRecurringPlanStatus,
+  applyVerifyBookingConfirmationCode,
   PersistedState,
   verifyLedgerConsistency,
 } from '@/src/services/domainStore';
+import { isLocationStale, maskResidentialAddress } from '@/src/services/live/geo';
+import { canAccessLiveSession, canStartLiveTracking } from '@/src/services/live/liveSession';
+import { ALL_SERVICE_MODALITIES, getModalityRule } from '@/src/services/modalities';
+import {
+  buildUserPersonalDataExport,
+  canAdminAccessModule,
+} from '@/src/services/privacyAndAudit';
+import { buildFoodSafetyProfile, scaleMenuShoppingList, verifyConfirmationCode } from '@/src/services/safetyAndDelivery';
 import {
   calculateBookingPrice,
   calculateChefMargin,
@@ -429,12 +465,24 @@ test('Persistência após reiniciar, migração V2->V2.1 e IA Pro', () => {
     disputes: INITIAL_DISPUTES,
     proSettings: INITIAL_PRO_SETTINGS,
     platformSettings: INITIAL_PLATFORM_SETTINGS,
+    liveSessions: [],
+    favoriteAddresses: INITIAL_FAVORITE_ADDRESSES,
+    recurringPlans: INITIAL_RECURRING_PLANS,
+    verificationProfiles: INITIAL_VERIFICATION_PROFILES,
+    safetyIncidents: [],
+    blockedUsers: [],
+    wasteLogs: INITIAL_WASTE_LOGS,
+    notificationPrefs: INITIAL_NOTIFICATION_PREFS,
+    consents: INITIAL_CONSENTS,
+    auditLogs: INITIAL_AUDIT_LOGS,
   };
   const roundTrip = JSON.parse(JSON.stringify(legacyPayload));
   const migrated = migratePersistedState(roundTrip, fallback);
   assert.equal(migrated.bookings[0].status, 'aceito');
   assert.ok(migrated.bookings[0].totalPriceCents > 0);
   assert.ok(migrated.dishes.length >= 60);
+  assert.ok(Array.isArray(migrated.recurringPlans));
+  assert.ok(Array.isArray(migrated.liveSessions));
 
   const proReply = generateProAIResponse('Calcule margem de lucro para 10 pessoas', 'Lorenzo Bellini');
   assert.equal(proReply.category, 'margin');
@@ -464,6 +512,16 @@ function makeTestState(): PersistedState {
     disputes: INITIAL_DISPUTES.map((d) => ({ ...d })),
     proSettings: { ...INITIAL_PRO_SETTINGS, transactions: [...INITIAL_PRO_SETTINGS.transactions] },
     platformSettings: { ...INITIAL_PLATFORM_SETTINGS },
+    liveSessions: [],
+    favoriteAddresses: INITIAL_FAVORITE_ADDRESSES.map((a) => ({ ...a })),
+    recurringPlans: INITIAL_RECURRING_PLANS.map((r) => ({ ...r, occurrences: [...r.occurrences] })),
+    verificationProfiles: INITIAL_VERIFICATION_PROFILES.map((v) => ({ ...v })),
+    safetyIncidents: [],
+    blockedUsers: [],
+    wasteLogs: INITIAL_WASTE_LOGS.map((w) => ({ ...w })),
+    notificationPrefs: { ...INITIAL_NOTIFICATION_PREFS },
+    consents: INITIAL_CONSENTS.map((c) => ({ ...c })),
+    auditLogs: INITIAL_AUDIT_LOGS.map((a) => ({ ...a })),
   };
 }
 
@@ -909,4 +967,285 @@ test('Missão 04 #11: Consistência contábil e de agenda completa (seed + ciclo
   assert.equal(finalCheck.ok, true, `Lifecycle ledger check errors: ${finalCheck.errors.join('; ')}`);
 });
 
-console.log(`\n✅ All ${passed} DuChef V2.2 certification tests passed!`);
+test('V3 Modalidades (13 formatos) e fluxo de entrega (retirada vs entrega chef/parceiro + tentativas)', () => {
+  assert.equal(ALL_SERVICE_MODALITIES.length, 13);
+  const marmitaRule = getModalityRule('marmitas');
+  assert.equal(marmitaRule.flowKind, 'entrega');
+  assert.equal(marmitaRule.supportsPickup, true);
+
+  const base = makeTestState();
+  const chef = base.chefs.find((c) => c.id === 'chef-1')!;
+  const freeDate = chef.availableDates.find(
+    (d) => !base.bookings.some((b) => b.chefId === chef.id && b.date === d && b.status !== 'cancelado')
+  )!;
+
+  // Delivery booking charges delivery fee (0 when pickup)
+  const resDelivery = applyCreateBooking(base, {
+    chefId: chef.id,
+    clientName: 'Camila Duarte',
+    serviceType: 'Marmitas da Semana',
+    modalityId: 'marmitas',
+    flowKind: 'entrega',
+    fulfillmentMode: 'entrega_chef',
+    recipientName: 'Portaria Camila',
+    deliveryInstructions: 'Deixar na portaria se ausente',
+    menuId: chef.menus[0].id,
+    selectedDishIds: [],
+    date: freeDate,
+    time: '12:00',
+    guests: 4,
+    address: 'Alameda Lorena, 1420 - São Paulo',
+    dietaryNotes: 'Sem restrições',
+    allergies: [],
+    ingredientProvider: 'chef',
+    addons: [],
+    paymentMethod: 'pix_simulado',
+  });
+  assert.equal(resDelivery.ok, true);
+  if (!resDelivery.ok) return;
+  assert.equal(resDelivery.booking.flowKind, 'entrega');
+  assert.equal(resDelivery.booking.deliveryFee, marmitaRule.baseDeliveryFee);
+  assert.ok(resDelivery.booking.deliveryCode);
+
+  // Cannot mix presencial statuses into delivery booking
+  const invalidJump = validateStatusTransition(
+    { status: 'preparo', paymentStatus: 'simulado_pago', flowKind: 'entrega' },
+    'a_caminho'
+  );
+  assert.equal(invalidJump.ok, false);
+
+  // Advance delivery flow cleanly
+  let cur = applyUpdateBookingStatus(resDelivery.state, resDelivery.booking.id, 'aceito').state;
+  cur = applyConfirmSimulatedPayment(cur, resDelivery.booking.id).state;
+  cur = applyUpdateBookingStatus(cur, resDelivery.booking.id, 'preparo').state;
+  cur = applyUpdateBookingStatus(cur, resDelivery.booking.id, 'embalando').state;
+  cur = applyUpdateBookingStatus(cur, resDelivery.booking.id, 'saiu_entrega').state;
+
+  // Log absent recipient attempt cleanly
+  const att = applyLogDeliveryAttempt(cur, resDelivery.booking.id, 'destinatario_ausente', 'Interfone sem resposta', 'deixar_portaria');
+  assert.equal(att.ok, true);
+  cur = att.state;
+
+  // Verify delivery code
+  const code = resDelivery.booking.deliveryCode!.code;
+  const verified = applyVerifyBookingConfirmationCode(cur, resDelivery.booking.id, 'entrega', code);
+  assert.equal(verified.ok, true);
+  cur = applyUpdateBookingStatus(verified.state, resDelivery.booking.id, 'concluido').state;
+  assert.equal(verifyLedgerConsistency(cur).ok, true);
+});
+
+test('V3 DuChef Live: autorização, controle de acesso, GPS real vs Demo, coordenada obsoleta e auto-encerramento', () => {
+  const base = makeTestState();
+  const chef = base.chefs.find((c) => c.id === 'chef-1')!;
+  const freeDate = chef.availableDates.find(
+    (d) => !base.bookings.some((b) => b.chefId === chef.id && b.date === d && b.status !== 'cancelado')
+  )!;
+
+  const created = applyCreateBooking(base, {
+    chefId: chef.id,
+    clientName: 'Camila Duarte',
+    serviceType: 'Chef em casa',
+    menuId: chef.menus[0].id,
+    selectedDishIds: [],
+    date: freeDate,
+    time: '20:00',
+    guests: 4,
+    address: 'Alameda Lorena, 1420 - São Paulo',
+    dietaryNotes: '',
+    allergies: [],
+    ingredientProvider: 'chef',
+    addons: [],
+    paymentMethod: 'cartao_simulado',
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  // Must NOT allow live tracking before payment/authorization
+  assert.equal(canStartLiveTracking(created.booking).ok, false);
+  const blockedLive = applyStartLiveSession(created.state, created.booking.id, 'demo');
+  assert.equal(blockedLive.ok, false);
+
+  let cur = applyUpdateBookingStatus(created.state, created.booking.id, 'aceito').state;
+  cur = applyConfirmSimulatedPayment(cur, created.booking.id).state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'preparo').state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'a_caminho').state;
+
+  const started = applyStartLiveSession(cur, created.booking.id, 'demo', 1_000_000);
+  assert.equal(started.ok, true);
+  cur = started.state;
+  const sid = started.sessionId!;
+  const session = cur.liveSessions.find((s) => s.id === sid)!;
+
+  // Access control: only participants allowed
+  assert.equal(canAccessLiveSession(session, 'Camila Duarte', 'client'), true);
+  assert.equal(canAccessLiveSession(session, 'chef-1', 'pro'), true);
+  assert.equal(canAccessLiveSession(session, 'Intruso Qualquer', 'client'), false);
+
+  // Staleness check (>90s)
+  assert.equal(isLocationStale(session.currentPosition, 1_000_000 + 30_000), false);
+  assert.equal(isLocationStale(session.currentPosition, 1_000_000 + 120_000), true);
+
+  // Advance demo & update real GPS coordinate & report delay
+  cur = applyAdvanceDemoLive(cur, sid, 0.3, 1_020_000).state;
+  cur = applyUpdateLiveRealCoordinate(cur, sid, {
+    latitude: -23.568,
+    longitude: -46.666,
+    accuracyMeters: 12,
+    timestamp: 1_040_000,
+    source: 'real_gps',
+  }).state;
+  assert.equal(cur.liveSessions[0].mode, 'real_gps');
+  cur = applyReportLiveDelay(cur, sid, 15, 'Chuva forte na região').state;
+  assert.equal(cur.liveSessions[0].delayMinutes, 15);
+
+  // Auto-stop when booking concludes or cancels + masks residential address
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'em_andamento').state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'concluido').state;
+  assert.equal(cur.liveSessions[0].status, 'encerrada');
+  assert.ok(maskResidentialAddress('Alameda Lorena, 1420 · Jardins, SP', false).includes('protegido'));
+  assert.equal(verifyLedgerConsistency(cur).ok, true);
+
+  // Manual stop test
+  const stopNoop = applyStopLiveSession(cur, sid, 'manual_stop');
+  assert.equal(stopNoop.ok, true);
+});
+
+test('V3 Segurança presencial (TTL/3 tentativas/uso único), Despesa Extra explícita, Gorjeta e Contato de Confiança', () => {
+  const base = makeTestState();
+  const chef = base.chefs.find((c) => c.id === 'chef-1')!;
+  const freeDate = chef.availableDates.find(
+    (d) => !base.bookings.some((b) => b.chefId === chef.id && b.date === d && b.status !== 'cancelado')
+  )!;
+
+  const created = applyCreateBooking(base, {
+    chefId: chef.id,
+    clientName: 'Camila Duarte',
+    serviceType: chef.services[0],
+    menuId: chef.menus[0].id,
+    selectedDishIds: [],
+    date: freeDate,
+    time: '19:30',
+    guests: 4,
+    address: 'Alameda Lorena, 1420 - São Paulo',
+    dietaryNotes: 'Sem Glúten',
+    allergies: ['Sem Glúten'],
+    ingredientProvider: 'chef',
+    addons: [],
+    paymentMethod: 'cartao_simulado',
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+
+  const arrivalCode = created.booking.arrivalCode!;
+  // Expired code fails cleanly
+  assert.equal(verifyConfirmationCode(arrivalCode, arrivalCode.code, Date.parse(arrivalCode.expiresAt) + 5000).ok, false);
+
+  let cur = applyUpdateBookingStatus(created.state, created.booking.id, 'aceito').state;
+  cur = applyConfirmDietaryRestrictions(cur, created.booking.id).state;
+  cur = applyConfirmSimulatedPayment(cur, created.booking.id).state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'preparo').state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'a_caminho').state;
+
+  // 3 wrong attempts lock the arrival code
+  let bkCur = cur;
+  for (let i = 0; i < 3; i++) {
+    const wrong = applyVerifyBookingConfirmationCode(bkCur, created.booking.id, 'chegada', '0000');
+    assert.equal(wrong.ok, false);
+    bkCur = wrong.state;
+  }
+  assert.equal(applyVerifyBookingConfirmationCode(bkCur, created.booking.id, 'chegada', arrivalCode.code).ok, false);
+
+  // Valid code once succeeds, second reuse blocked
+  const okCode = applyVerifyBookingConfirmationCode(cur, created.booking.id, 'chegada', arrivalCode.code);
+  assert.equal(okCode.ok, true);
+  assert.equal(okCode.state.bookings.find((b) => b.id === created.booking.id)?.status, 'chegou');
+  assert.equal(applyVerifyBookingConfirmationCode(okCode.state, created.booking.id, 'chegada', arrivalCode.code).ok, false);
+
+  // Extra expense: pending MUST NOT change booking totalPriceCents silently
+  cur = okCode.state;
+  const totalBefore = cur.bookings.find((b) => b.id === created.booking.id)!.totalPriceCents;
+  const expReq = applyRequestExtraExpense(cur, created.booking.id, { description: 'Trufa fresca extra', amount: 120 });
+  assert.equal(expReq.ok, true);
+  cur = expReq.state;
+  assert.equal(cur.bookings.find((b) => b.id === created.booking.id)!.totalPriceCents, totalBefore);
+
+  // Approve extra expense (idempotent)
+  const expId = expReq.expense!.id;
+  const expOk = applyDecideExtraExpense(cur, created.booking.id, expId, 'aprovada');
+  assert.equal(expOk.ok, true);
+  cur = applyDecideExtraExpense(expOk.state, created.booking.id, expId, 'aprovada').state; // 2nd call no-op
+  assert.equal(cur.bookings.find((b) => b.id === created.booking.id)!.totalPriceCents, totalBefore + 12000);
+
+  // Trusted contact share & safety incident
+  cur = applyShareTrustedContact(cur, created.booking.id, 'Irmã', '11999998888').state;
+  assert.ok(cur.bookings.find((b) => b.id === created.booking.id)?.trustedContact?.summaryText.includes(created.booking.code));
+  cur = applyCreateSafetyIncident(cur, {
+    bookingCode: created.booking.code,
+    reporterRole: 'client',
+    reporterName: 'Camila Duarte',
+    category: 'atraso',
+    description: 'Chegada com pequeno atraso registrado.',
+  }).state;
+
+  // Complete & optional tip (idempotent)
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'em_andamento').state;
+  cur = applyUpdateBookingStatus(cur, created.booking.id, 'concluido').state;
+  const wBeforeTip = toCents(cur.proSettings.walletBalance);
+  const tip1 = applyAddOptionalTip(cur, created.booking.id, 80);
+  const tip2 = applyAddOptionalTip(tip1.state, created.booking.id, 80);
+  assert.equal(tip1.ok, true);
+  assert.equal(tip2.ok, false);
+  assert.equal(toCents(tip2.state.proSettings.walletBalance), wBeforeTip + 8000);
+  assert.equal(verifyLedgerConsistency(tip2.state).ok, true);
+});
+
+test('V3 Recorrências (validação por ocorrência), Food Safety, Compras, RBAC Admin, LGPD e IA', () => {
+  const base = makeTestState();
+  const chef = base.chefs.find((c) => c.id === 'chef-1')!;
+  const existingBk = base.bookings.find((b) => b.chefId === chef.id && b.status !== 'cancelado')!;
+
+  // Recurrence starting on conflicting date marks that specific occurrence paused with conflictReason
+  const rec = applyCreateRecurringPlan(base, {
+    chefId: chef.id,
+    modalityId: 'contratacao_recorrente',
+    frequency: 'semanal',
+    startDateIso: existingBk.date,
+    time: existingBk.time,
+    guests: 4,
+    estimatedPerOccurrence: 720,
+  });
+  assert.equal(rec.ok, true);
+  const createdPlan = rec.state.recurringPlans[0];
+  assert.equal(createdPlan.occurrences[0].status, 'pausada');
+  assert.ok(createdPlan.occurrences[0].conflictReason);
+
+  const paused = applyUpdateRecurringPlanStatus(rec.state, createdPlan.id, 'pausada');
+  assert.equal(paused.ok, true);
+
+  // Food safety & shopping list scaling
+  const fs = buildFoodSafetyProfile(chef.menus[0], ['Sem Glúten', 'Amendoim']);
+  assert.equal(fs.allergens.length, 2);
+  assert.ok(fs.crossContaminationRisks.length > 0);
+  const scaled = scaleMenuShoppingList(chef.menus[0], 10, 'DC-SCALE');
+  assert.equal(scaled.length, 3);
+
+  // RBAC Admin + LGPD export + Anonymization
+  assert.equal(canAdminAccessModule('financeiro', 'payouts'), true);
+  assert.equal(canAdminAccessModule('financeiro', 'security'), false);
+  const exported = buildUserPersonalDataExport(paused.state);
+  assert.ok(exported.includes('Camila Duarte'));
+  const anon = applyAnonymizeUserAccount(paused.state);
+  assert.ok(anon.state.userProfile.name.includes('Anonimizado'));
+  assert.equal(anon.state.consents.every((c) => c.granted === false), true);
+
+  // Transparent AI helpers
+  const missing = detectMissingBookingRequirements({ query: 'Jantar' });
+  assert.ok(missing.length >= 3);
+  const comp = compareCommercialProposals(base.proposals);
+  assert.ok(comp.items.length > 0);
+  const mealPlan = generateWeeklyMealPlanSuggestion(chef, 4, ['Sem Glúten']);
+  assert.equal(mealPlan.days.length, 5);
+  assert.ok(mealPlan.dietaryNote.includes('confirmação explícita'));
+});
+
+console.log(`\n✅ All ${passed} DuChef V3 Smart Marketplace 360 tests passed!`);

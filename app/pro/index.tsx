@@ -11,6 +11,7 @@ import {
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
 import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { canStartLiveTracking } from '@/src/services/live/liveSession';
 import { fromCents } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
@@ -23,6 +24,7 @@ export default function ProTodayScreen() {
     chefs,
     bookings,
     proposals,
+    recurringPlans,
     proSettings,
     confirmDietaryRestrictions,
     updateBookingStatus,
@@ -42,13 +44,20 @@ export default function ProTodayScreen() {
       b.status === 'aceito' ||
       b.status === 'pago_simulado' ||
       b.status === 'preparo' ||
+      b.status === 'embalando' ||
+      b.status === 'saiu_entrega' ||
       b.status === 'a_caminho' ||
+      b.status === 'chegou' ||
       b.status === 'em_andamento'
   );
   const newRequests = myBookings.filter((b) => b.status === 'solicitado');
   const todayAgenda = myBookings.filter(
     (b) => b.status !== 'concluido' && b.status !== 'cancelado'
   );
+  const activeDeliveries = todayAgenda.filter((b) => b.flowKind === 'entrega').length;
+  const activeRecurrences = recurringPlans.filter(
+    (r) => r.chefId === chef.id && r.status === 'ativa'
+  ).length;
   const pendingQuotes = proposals.filter(
     (p) => p.chefId === chef.id && p.status === 'solicitado'
   );
@@ -106,6 +115,9 @@ export default function ProTodayScreen() {
             <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
               Disponível: {formatBRL(proSettings.walletBalance)} · A liberar: {formatBRL(proSettings.pendingBalance)}
             </Text>
+            <Text style={[styles.subTxt, { color: palette.primary }]}>
+              Ativos: {todayAgenda.length} · Entregas: {activeDeliveries} · Recorrências: {activeRecurrences}
+            </Text>
           </Pressable>
 
           {/* Próximo atendimento */}
@@ -161,6 +173,14 @@ export default function ProTodayScreen() {
                       />
                     ) : null}
                   </View>
+                ) : null}
+                {canStartLiveTracking(nextBooking).ok ? (
+                  <Button
+                    label="Abrir DuChef Live"
+                    size="sm"
+                    icon="navigate-outline"
+                    onPress={() => router.push(`/live/${nextBooking.id}`)}
+                  />
                 ) : null}
               </View>
             ) : (

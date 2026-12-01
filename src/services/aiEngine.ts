@@ -6,7 +6,7 @@ import {
   toCents,
 } from '@/src/services/pricing';
 import { formatBRL, formatDateBR } from '@/src/theme/tokens';
-import { Booking, Chef, Experience, IngredientProvider } from '@/src/types/duchef';
+import { Booking, Chef, Experience, IngredientProvider, QuoteProposal } from '@/src/types/duchef';
 import { isValidTimeHHMM, parseDatePreferenceToIso } from '@/src/utils/dates';
 
 export interface FindChefRequest {
@@ -464,5 +464,72 @@ export function generateProAIResponse(prompt: string, chefName: string): ProAIRe
         ],
       },
     ],
+  };
+}
+
+/** Identify missing information in a booking/recommendation request without inventing defaults. */
+export function detectMissingBookingRequirements(req: FindChefRequest): string[] {
+  const missing: string[] = [];
+  if (!req.city?.trim()) missing.push('Cidade/região do atendimento');
+  if (!req.guests || !Number.isInteger(req.guests) || req.guests < 1) {
+    missing.push('Número inteiro de convidados');
+  }
+  if (!req.dateIso && !req.datePreference) missing.push('Data pretendida do evento');
+  if (!req.timeSlot) missing.push('Horário estimado de início');
+  if (!req.budget || req.budget <= 0) missing.push('Faixa de orçamento máximo');
+  return missing;
+}
+
+/** Transparent side-by-side comparison of commercial proposals using exact negotiated values. */
+export function compareCommercialProposals(proposals: QuoteProposal[]): {
+  lowestTotalCode?: string;
+  items: {
+    code: string;
+    menuTitle: string;
+    guests: number;
+    totalPrice: number;
+    perGuest: number;
+    allergiesLabel: string;
+  }[];
+} {
+  const active = proposals.filter((p) => p.status !== 'recusada');
+  const items = active.map((p) => ({
+    code: p.code,
+    menuTitle: p.menuTitle ?? p.serviceType,
+    guests: p.guests,
+    totalPrice: p.estimatedTotal,
+    perGuest: Number((p.estimatedTotal / Math.max(1, p.guests)).toFixed(2)),
+    allergiesLabel: p.allergies.length > 0 ? p.allergies.join(', ') : 'Sem restrições informadas',
+  }));
+  const sorted = [...items].sort((a, b) => a.totalPrice - b.totalPrice);
+  return {
+    lowestTotalCode: sorted[0]?.code,
+    items,
+  };
+}
+
+/** Weekly meal-prep planning helper transparent about demo estimates and chef dietary confirmation. */
+export function generateWeeklyMealPlanSuggestion(
+  chef: Chef,
+  guests: number,
+  restrictions: string[]
+): { title: string; days: string[]; dietaryNote: string } {
+  const menuBase = chef.menus[0]?.title ?? chef.specialty;
+  const needsConfirm = restrictions.some((r) => !chef.verifiedDietaryTags.includes(r));
+  return {
+    title: `Planejamento semanal (${guests} porções/dia) — ${chef.name}`,
+    days: [
+      `Segunda: Base ${menuBase} com porções equilibradas`,
+      'Terça: Proteína leve + legumes assados e grãos integrais',
+      'Quarta: Massa artesanal / preparo rápido refrigerado',
+      'Quinta: Prato brasileiro contemporâneo com congelamento opcional',
+      'Sexta: Refeição fresca finalizada com validade até domingo',
+    ],
+    dietaryNote:
+      restrictions.length === 0
+        ? 'Sem restrições alimentares declaradas; não inventa valores nutricionais clínicos.'
+        : needsConfirm
+          ? `Restrições (${restrictions.join(', ')}) requerem confirmação explícita de ${chef.name} (sem alegação nutricional médica).`
+          : `Chef declara preparo compatível com ${restrictions.join(', ')} (validar insumos finais no chat).`,
   };
 }
