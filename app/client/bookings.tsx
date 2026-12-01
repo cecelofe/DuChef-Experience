@@ -8,18 +8,13 @@ import {
   EmptyState,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { canStartLiveTracking } from '@/src/services/live/liveSession';
+import { getModalityRule } from '@/src/services/modalities';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
-const STATUS_MAP: Record<string, { label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
-  solicitado: { label: 'Solicitado', tone: 'warning' },
-  confirmado: { label: 'Confirmado', tone: 'info' },
-  preparo: { label: 'Em preparo', tone: 'info' },
-  a_caminho: { label: 'A caminho', tone: 'primary' },
-  em_andamento: { label: 'Em andamento', tone: 'primary' },
-  concluido: { label: 'Concluído', tone: 'success' },
-  cancelado: { label: 'Cancelado', tone: 'danger' },
-};
+const STATUS_MAP = BOOKING_STATUS_META;
 
 export default function ClientBookingsScreen() {
   const router = useRouter();
@@ -29,16 +24,23 @@ export default function ClientBookingsScreen() {
     userProfile,
     bookings,
     proposals,
+    recurringPlans,
     chefs,
     ensureConversationWithChef,
-    updateProposalStatus,
+    acceptProposal,
+    updateRecurringPlanStatus,
   } = useDuChef();
 
-  const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'concluidas'>('ativas');
+  const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'recorrencias' | 'concluidas'>('ativas');
+  const [acceptingProposalId, setAcceptingProposalId] = useState<string | null>(null);
 
   const myBookings = useMemo(
     () => bookings.filter((b) => b.clientName === userProfile.name),
     [bookings, userProfile.name]
+  );
+  const myPlans = useMemo(
+    () => recurringPlans.filter((r) => r.clientName === userProfile.name),
+    [recurringPlans, userProfile.name]
   );
 
   const activeBookings = myBookings.filter(
@@ -71,6 +73,11 @@ export default function ClientBookingsScreen() {
               label={`Orçamentos (${myProposals.length})`}
               selected={tab === 'orcamentos'}
               onPress={() => setTab('orcamentos')}
+            />
+            <Chip
+              label={`Recorrências (${myPlans.length})`}
+              selected={tab === 'recorrencias'}
+              onPress={() => setTab('recorrencias')}
             />
             <Chip
               label={`Histórico (${pastBookings.length})`}
@@ -110,13 +117,22 @@ export default function ClientBookingsScreen() {
                         {bk.menuTitle} · {chef?.name}
                       </Text>
                       <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
-                        {formatDateBR(bk.date)} às {bk.time} · {bk.guests} pessoas
+                        {formatDateBR(bk.date)} às {bk.time} · {bk.guests} pessoas ·{' '}
+                        {getModalityRule(bk.modalityId).flowKind === 'entrega' ? 'Entrega' : 'Presencial'}
                       </Text>
                       <View style={styles.rowBottom}>
                         <Text style={[styles.price, { color: palette.text }]}>
                           {formatBRL(bk.totalPrice)}
                         </Text>
-                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                          {canStartLiveTracking(bk).ok ? (
+                            <Button
+                              label="DuChef Live"
+                              variant="outline"
+                              size="sm"
+                              onPress={() => router.push(`/live/${bk.id}`)}
+                            />
+                          ) : null}
                           <Button
                             label="Conversar"
                             variant="outline"
@@ -175,11 +191,16 @@ export default function ClientBookingsScreen() {
                         />
                       </View>
                       <Text style={[styles.cardTitle, { color: palette.text }]}>
-                        {chef?.name} · {prop.serviceType}
+                        {chef?.name} · {prop.menuTitle ?? prop.serviceType}
                       </Text>
                       <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
                         {formatDateBR(prop.date)} às {prop.time} · {prop.guests} convidados
                       </Text>
+                      {prop.allergies.length > 0 ? (
+                        <Text style={[styles.cardSub, { color: palette.warning }]}>
+                          Restrições: {prop.allergies.join(', ')}
+                        </Text>
+                      ) : null}
                       <Text style={[styles.cardSub, { color: palette.textMuted }]}>
                         {prop.chefNote}
                       </Text>
@@ -199,23 +220,92 @@ export default function ClientBookingsScreen() {
                           />
                           {prop.status === 'enviada' ? (
                             <Button
-                              label="Aceitar e reservar"
+                              label={acceptingProposalId === prop.id ? 'Aceitando...' : 'Aceitar proposta'}
                               size="sm"
+                              disabled={acceptingProposalId === prop.id}
                               onPress={() => {
-                                updateProposalStatus(prop.id, 'aceita');
-                                router.push({
-                                  pathname: '/booking/new',
-                                  params: {
-                                    chefId: prop.chefId,
-                                    date: prop.date,
-                                    guests: String(prop.guests),
-                                  },
-                                });
+                                if (acceptingProposalId === prop.id) return;
+                                setAcceptingProposalId(prop.id);
+                                try {
+                                  const res = acceptProposal(prop.id);
+                                  if (res.ok && res.booking) {
+                                    router.push(`/booking/${res.booking.id}`);
+                                  }
+                                } finally {
+                                  setAcceptingProposalId(null);
+                                }
                               }}
                             />
                           ) : null}
                         </View>
                       </View>
+                    </View>
+                  );
+                })}
+              </View>
+            )
+          ) : null}
+
+          {tab === 'recorrencias' ? (
+            myPlans.length === 0 ? (
+              <EmptyState
+                icon="repeat-outline"
+                title="Sem planos recorrentes"
+                description="Ative a opção periódica ao contratar um cozinheiro residencial ou plano semanal."
+              />
+            ) : (
+              <View style={styles.list}>
+                {myPlans.map((plan) => {
+                  const chef = chefs.find((c) => c.id === plan.chefId);
+                  return (
+                    <View
+                      key={plan.id}
+                      style={[
+                        styles.rowCard,
+                        { backgroundColor: palette.surface, borderColor: palette.border },
+                      ]}
+                    >
+                      <View style={styles.rowTop}>
+                        <Text style={[styles.code, { color: palette.textMuted }]}>
+                          {getModalityRule(plan.modalityId).label}
+                        </Text>
+                        <StatusPill
+                          label={plan.status.toUpperCase()}
+                          tone={plan.status === 'ativa' ? 'success' : plan.status === 'pausada' ? 'warning' : 'danger'}
+                        />
+                      </View>
+                      <Text style={[styles.cardTitle, { color: palette.text }]}>
+                        {chef?.name ?? 'Chef'} · {plan.frequency}
+                      </Text>
+                      <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
+                        Horário {plan.time} · {plan.guests} pessoas · {formatBRL(plan.estimatedPerOccurrence)}/ocorrência
+                      </Text>
+                      <Text style={[styles.cardSub, { color: palette.textMuted }]}>
+                        Próximas datas: {plan.occurrences.map((o) => formatDateBR(o.date)).join(', ')}
+                      </Text>
+                      {plan.occurrences.some((o) => o.conflictReason) ? (
+                        <Text style={[styles.cardSub, { color: palette.warning }]}>
+                          Aviso de agenda detectado em pelo menos uma ocorrência futura.
+                        </Text>
+                      ) : null}
+                      {plan.status !== 'cancelada' ? (
+                        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                          <Button
+                            label={plan.status === 'ativa' ? 'Pausar plano' : 'Retomar plano'}
+                            size="sm"
+                            variant="outline"
+                            onPress={() =>
+                              updateRecurringPlanStatus(plan.id, plan.status === 'ativa' ? 'pausada' : 'ativa')
+                            }
+                          />
+                          <Button
+                            label="Cancelar recorrência"
+                            size="sm"
+                            variant="outline"
+                            onPress={() => updateRecurringPlanStatus(plan.id, 'cancelada')}
+                          />
+                        </View>
+                      ) : null}
                     </View>
                   );
                 })}

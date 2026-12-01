@@ -1,0 +1,114 @@
+import { LiveCoordinate } from '@/src/types/duchef';
+
+/** Real great-circle distance in kilometers via Haversine formula. */
+export function haversineDistanceKm(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number }
+): number {
+  const R = 6371;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const lat1 = (a.latitude * Math.PI) / 180;
+  const lat2 = (b.latitude * Math.PI) / 180;
+  const sinLat = Math.sin(dLat / 2);
+  const sinLon = Math.sin(dLon / 2);
+  const h = sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLon * sinLon;
+  const km = 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  return Number(km.toFixed(2));
+}
+
+/** Approximate urban ETA without external routing/traffic provider (clearly marked approximate). */
+export function estimateApproximateEtaMinutes(distanceKm: number, averageUrbanKmh = 24): number {
+  if (!Number.isFinite(distanceKm) || distanceKm <= 0) return 1;
+  const mins = Math.ceil((distanceKm / Math.max(8, averageUrbanKmh)) * 60);
+  return Math.max(1, mins);
+}
+
+/** Build deterministic intermediate route waypoints between origin and destination. */
+export function buildRouteWaypoints(
+  origin: { latitude: number; longitude: number },
+  destination: { latitude: number; longitude: number },
+  segments = 6
+): { latitude: number; longitude: number }[] {
+  const pts: { latitude: number; longitude: number }[] = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const curve = Math.sin(t * Math.PI) * 0.0022;
+    pts.push({
+      latitude: Number((origin.latitude + (destination.latitude - origin.latitude) * t + curve).toFixed(6)),
+      longitude: Number((origin.longitude + (destination.longitude - origin.longitude) * t - curve * 0.7).toFixed(6)),
+    });
+  }
+  return pts;
+}
+
+/** Interpolate coordinate along route waypoints for progress in [0, 1]. */
+export function interpolateAlongWaypoints(
+  waypoints: { latitude: number; longitude: number }[],
+  progress: number
+): { latitude: number; longitude: number } {
+  if (waypoints.length === 0) return { latitude: -23.5642, longitude: -46.6685 };
+  if (waypoints.length === 1) return waypoints[0];
+  const clamped = Math.max(0, Math.min(1, progress));
+  const scaled = clamped * (waypoints.length - 1);
+  const idx = Math.min(waypoints.length - 2, Math.floor(scaled));
+  const frac = scaled - idx;
+  const a = waypoints[idx];
+  const b = waypoints[idx + 1];
+  return {
+    latitude: Number((a.latitude + (b.latitude - a.latitude) * frac).toFixed(6)),
+    longitude: Number((a.longitude + (b.longitude - a.longitude) * frac).toFixed(6)),
+  };
+}
+
+/** Return true if coordinate timestamp is older than thresholdMs relative to nowMs. */
+export function isLocationStale(
+  coord: Pick<LiveCoordinate, 'timestamp'> | undefined,
+  nowMs: number = Date.now(),
+  thresholdMs = 90_000
+): boolean {
+  if (!coord || !Number.isFinite(coord.timestamp)) return true;
+  return nowMs - coord.timestamp > thresholdMs;
+}
+
+/** Mask residential street number when user is not authorized or session is ended. */
+export function maskResidentialAddress(address: string, authorized: boolean): string {
+  if (authorized) return address;
+  const parts = address.split('·');
+  if (parts.length > 1) {
+    return `Região: ${parts.slice(1).join('·').trim()} (endereço completo protegido)`;
+  }
+  return 'Endereço residencial protegido até autorização do atendimento';
+}
+
+/** Default urban anchors for demo map projection when GPS coordinates are not yet persisted. */
+export function getCityAnchorCoordinates(city: string): {
+  origin: { latitude: number; longitude: number };
+  destination: { latitude: number; longitude: number };
+} {
+  const lower = city.toLowerCase();
+  if (lower.includes('rio')) {
+    return {
+      origin: { latitude: -22.9711, longitude: -43.1822 },
+      destination: { latitude: -22.9846, longitude: -43.2232 },
+    };
+  }
+  if (lower.includes('belo horizonte')) {
+    return {
+      origin: { latitude: -19.9321, longitude: -43.9386 },
+      destination: { latitude: -19.9218, longitude: -43.9491 },
+    };
+  }
+  // São Paulo (Jardins / Pinheiros / Moema)
+  return {
+    origin: { latitude: -23.5882, longitude: -46.6631 },
+    destination: { latitude: -23.5634, longitude: -46.6689 },
+  };
+}
+
+export function formatApproximateArrivalClock(etaMinutes: number, nowDate = new Date()): string {
+  const target = new Date(nowDate.getTime() + Math.max(1, etaMinutes) * 60_000);
+  const hh = String(target.getHours()).padStart(2, '0');
+  const mm = String(target.getMinutes()).padStart(2, '0');
+  return `~${hh}:${mm}`;
+}

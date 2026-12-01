@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { LiveMapView } from '@/src/components/live/LiveMapView';
 import { BrandMark } from '@/src/components/ui/BrandMark';
 import {
   Button,
@@ -20,35 +21,48 @@ import {
   Divider,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { ALL_SERVICE_MODALITIES } from '@/src/services/modalities';
+import { fromCents, toCents } from '@/src/services/pricing';
+import { canAdminAccessModule } from '@/src/services/privacyAndAudit';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
+import { AdminRole } from '@/src/types/duchef';
 
 type AdminModule =
   | 'overview'
   | 'clients'
   | 'chefs'
   | 'verification'
+  | 'services'
   | 'bookings'
+  | 'deliveries'
+  | 'live_map'
   | 'finance'
   | 'commissions'
   | 'payouts'
+  | 'cancellations'
+  | 'refunds'
   | 'coupons'
   | 'categories'
   | 'reviews'
   | 'support'
   | 'reports'
   | 'disputes'
+  | 'audit'
+  | 'security'
   | 'settings';
 
-const BOOKING_LABEL: Record<string, string> = {
-  solicitado: 'Solicitado',
-  confirmado: 'Confirmado',
-  preparo: 'Em preparo',
-  a_caminho: 'A caminho',
-  em_andamento: 'Em andamento',
-  concluido: 'Concluído',
-  cancelado: 'Cancelado',
-};
+const ADMIN_ROLE_LABELS: { id: AdminRole; label: string }[] = [
+  { id: 'super_admin', label: 'Super Admin' },
+  { id: 'operacoes', label: 'Operações' },
+  { id: 'financeiro', label: 'Financeiro' },
+  { id: 'suporte_seguranca', label: 'Suporte & Seg.' },
+];
+
+const BOOKING_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(BOOKING_STATUS_META).map(([k, v]) => [k, v.label])
+);
 
 const APPROVAL_LABEL: Record<string, string> = {
   approved: 'Aprovado',
@@ -61,16 +75,23 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
   { id: 'clients', label: 'Clientes', icon: 'people-outline' },
   { id: 'chefs', label: 'Profissionais', icon: 'restaurant-outline' },
   { id: 'verification', label: 'Verificação', icon: 'shield-checkmark-outline' },
+  { id: 'services', label: 'Serviços (13)', icon: 'albums-outline' },
   { id: 'bookings', label: 'Reservas', icon: 'calendar-outline' },
+  { id: 'deliveries', label: 'Entregas', icon: 'bicycle-outline' },
+  { id: 'live_map', label: 'Live Operacional', icon: 'navigate-outline' },
   { id: 'finance', label: 'Financeiro', icon: 'stats-chart-outline' },
   { id: 'commissions', label: 'Comissões', icon: 'pie-chart-outline' },
   { id: 'payouts', label: 'Repasses demo', icon: 'cash-outline' },
+  { id: 'cancellations', label: 'Cancelamentos', icon: 'close-circle-outline' },
+  { id: 'refunds', label: 'Estornos demo', icon: 'return-down-back-outline' },
   { id: 'coupons', label: 'Cupons', icon: 'pricetag-outline' },
   { id: 'categories', label: 'Categorias', icon: 'list-outline' },
   { id: 'reviews', label: 'Avaliações', icon: 'star-outline' },
   { id: 'support', label: 'Suporte', icon: 'help-buoy-outline' },
   { id: 'reports', label: 'Denúncias', icon: 'flag-outline' },
   { id: 'disputes', label: 'Disputas', icon: 'alert-circle-outline' },
+  { id: 'audit', label: 'Auditoria', icon: 'document-text-outline' },
+  { id: 'security', label: 'Segurança', icon: 'lock-closed-outline' },
   { id: 'settings', label: 'Configurações', icon: 'settings-outline' },
 ];
 
@@ -94,8 +115,14 @@ export default function AdminSaaSScreen() {
     supportTickets,
     reports,
     disputes,
+    liveSessions,
+    verificationProfiles,
+    safetyIncidents,
+    blockedUsers,
+    auditLogs,
     platformSettings,
     setChefApproval,
+    reviewVerificationProfile,
     toggleClientStatus,
     markPayoutPaid,
     toggleCategoryActive,
@@ -106,9 +133,28 @@ export default function AdminSaaSScreen() {
     updateReportStatus,
     updateDisputeStatus,
     updateBookingStatus,
+    confirmSimulatedPayment,
     updatePlatformSettings,
     resetDemoData,
   } = useDuChef();
+
+  const activeAdminRole = platformSettings.activeAdminRole ?? 'super_admin';
+  const visibleModules = useMemo(
+    () => MODULES.filter((m) => canAdminAccessModule(activeAdminRole, m.id)),
+    [activeAdminRole]
+  );
+  const activeLiveSessions = useMemo(
+    () => liveSessions.filter((s) => s.status === 'ativa'),
+    [liveSessions]
+  );
+  const cancelledBookings = useMemo(
+    () => bookings.filter((b) => b.status === 'cancelado'),
+    [bookings]
+  );
+  const deliveryBookings = useMemo(
+    () => bookings.filter((b) => b.flowKind === 'entrega'),
+    [bookings]
+  );
 
   const [mod, setMod] = useState<AdminModule>('overview');
   const [search, setSearch] = useState('');
@@ -124,14 +170,34 @@ export default function AdminSaaSScreen() {
     () => chefs.filter((c) => c.approvalStatus === 'pending'),
     [chefs]
   );
-  const gmvTotal = useMemo(
-    () => bookings.reduce((acc, b) => acc + b.totalPrice, 0) + 324000,
+  const activeBookingsList = useMemo(
+    () => bookings.filter((b) => b.status !== 'cancelado'),
     [bookings]
   );
-  const commissionsTotal = Math.round((gmvTotal * platformSettings.commissionPercent) / 100);
-  const payoutsPendingTotal = payouts
-    .filter((p) => p.status === 'pendente')
-    .reduce((acc, p) => acc + p.netAmount, 0);
+  const gmvTotalCents = useMemo(
+    () => activeBookingsList.reduce((acc, b) => acc + b.totalPriceCents, 0),
+    [activeBookingsList]
+  );
+  const commissionsTotalCents = useMemo(
+    () =>
+      activeBookingsList.reduce(
+        (acc, b) => acc + b.platformCommissionCents + b.platformFeeCents - b.discountAmountCents,
+        0
+      ),
+    [activeBookingsList]
+  );
+  const chefNetTotalCents = useMemo(
+    () => activeBookingsList.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
+    [activeBookingsList]
+  );
+  const gmvTotal = fromCents(gmvTotalCents);
+  const commissionsTotal = fromCents(Math.max(0, commissionsTotalCents));
+  const chefNetTotal = fromCents(chefNetTotalCents);
+  const payoutsPendingTotal = fromCents(
+    payouts
+      .filter((p) => p.status === 'pendente')
+      .reduce((acc, p) => acc + toCents(p.netAmount), 0)
+  );
 
   const q = search.trim().toLowerCase();
 
@@ -155,14 +221,18 @@ export default function AdminSaaSScreen() {
               <Text style={[styles.saasTag, { color: palette.textMuted }]}>ADMIN SAAS · DEMO</Text>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, gap: 2 }}>
-              {MODULES.map((m) => {
+              {visibleModules.map((m) => {
                 const active = mod === m.id;
                 const badge =
                   m.id === 'verification'
                     ? pendingChefs.length
                     : m.id === 'support'
                       ? supportTickets.filter((t) => t.status === 'aberto').length
-                      : 0;
+                      : m.id === 'live_map'
+                        ? activeLiveSessions.length
+                        : m.id === 'security'
+                          ? safetyIncidents.filter((i) => i.status !== 'resolvido').length
+                          : 0;
                 return (
                   <Pressable
                     key={m.id}
@@ -245,25 +315,50 @@ export default function AdminSaaSScreen() {
               </View>
             </View>
 
-            {!isDesktop ? (
+            <View style={{ paddingTop: 10, gap: 8 }}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 8, paddingTop: 10 }}
+                contentContainerStyle={{ gap: 6, alignItems: 'center' }}
               >
-                {MODULES.map((m) => (
+                <Text style={[styles.sub, { color: palette.textMuted, marginRight: 4 }]}>
+                  Perfil RBAC (simulado):
+                </Text>
+                {ADMIN_ROLE_LABELS.map((r) => (
                   <Chip
-                    key={m.id}
-                    label={m.label}
-                    selected={mod === m.id}
+                    key={r.id}
+                    label={r.label}
+                    selected={activeAdminRole === r.id}
                     onPress={() => {
-                      setMod(m.id);
-                      setSearch('');
+                      updatePlatformSettings({ activeAdminRole: r.id });
+                      if (!canAdminAccessModule(r.id, mod)) {
+                        setMod('overview');
+                      }
                     }}
                   />
                 ))}
               </ScrollView>
-            ) : null}
+
+              {!isDesktop ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={{ gap: 8 }}
+                >
+                  {visibleModules.map((m) => (
+                    <Chip
+                      key={m.id}
+                      label={m.label}
+                      selected={mod === m.id}
+                      onPress={() => {
+                        setMod(m.id);
+                        setSearch('');
+                      }}
+                    />
+                  ))}
+                </ScrollView>
+              ) : null}
+            </View>
           </View>
 
           <ScrollView contentContainerStyle={styles.mainScroll} showsVerticalScrollIndicator={false}>
@@ -378,7 +473,7 @@ export default function AdminSaaSScreen() {
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.cellTitle, { color: palette.text }]}>{cli.name}</Text>
                             <Text style={[styles.sub, { color: palette.textMuted }]}>
-                              {cli.email} · {cli.city} · {cli.bookingsCount} reservas
+                              {cli.email} · {cli.city} · {cli.bookingsCount} {cli.bookingsCount === 1 ? 'reserva' : 'reservas'}
                             </Text>
                           </View>
                           <StatusPill
@@ -507,7 +602,8 @@ export default function AdminSaaSScreen() {
                     {[
                       { id: 'all', label: `Todas (${bookings.length})` },
                       { id: 'solicitado', label: 'Solicitado' },
-                      { id: 'confirmado', label: 'Confirmado' },
+                      { id: 'aceito', label: 'Aceito' },
+                      { id: 'pago_simulado', label: 'Pago demo' },
                       { id: 'preparo', label: 'Em preparo' },
                       { id: 'concluido', label: 'Concluído' },
                       { id: 'cancelado', label: 'Cancelado' },
@@ -550,7 +646,21 @@ export default function AdminSaaSScreen() {
                                     : 'primary'
                               }
                             />
-                            {bk.status !== 'concluido' && bk.status !== 'cancelado' ? (
+                            {bk.status === 'solicitado' ? (
+                              <Button
+                                label="Aceitar"
+                                size="sm"
+                                variant="outline"
+                                onPress={() => updateBookingStatus(bk.id, 'aceito')}
+                              />
+                            ) : bk.status === 'aceito' ? (
+                              <Button
+                                label="Confirmar pgto"
+                                size="sm"
+                                variant="outline"
+                                onPress={() => confirmSimulatedPayment(bk.id)}
+                              />
+                            ) : bk.status === 'em_andamento' ? (
                               <Button
                                 label="Concluir"
                                 size="sm"
@@ -578,8 +688,8 @@ export default function AdminSaaSScreen() {
                       <Text style={[styles.kpiVal, { color: palette.primary }]}>{formatBRL(commissionsTotal)}</Text>
                     </View>
                     <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume repassado a chefs</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal - commissionsTotal)}</Text>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume líquido dos chefs</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(chefNetTotal)}</Text>
                     </View>
                   </View>
 
@@ -866,6 +976,244 @@ export default function AdminSaaSScreen() {
                 </View>
               ) : null}
 
+              {/* 16. SERVIÇOS (13 MODALIDADES) */}
+              {mod === 'services' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>
+                    13 Modalidades do Marketplace 360
+                  </Text>
+                  <Divider />
+                  {ALL_SERVICE_MODALITIES.map((m) => {
+                    const count = bookings.filter((b) => b.modalityId === m.id).length;
+                    return (
+                      <View key={m.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>{m.label}</Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>
+                            {m.shortDesc} · Fluxo {m.flowKind} · Min {m.minGuests} / Máx {m.maxGuests}
+                          </Text>
+                        </View>
+                        <StatusPill label={`${count} reservas`} tone={count > 0 ? 'primary' : 'neutral'} />
+                      </View>
+                    );
+                  })}
+                </View>
+              ) : null}
+
+              {/* 17. ENTREGAS */}
+              {mod === 'deliveries' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>
+                    Operações de Entrega e Retirada ({deliveryBookings.length})
+                  </Text>
+                  <Divider />
+                  {deliveryBookings.length === 0 ? (
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>
+                      Nenhuma entrega registrada ainda.
+                    </Text>
+                  ) : (
+                    deliveryBookings.map((b) => (
+                      <View key={b.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            {b.code} · {b.menuTitle}
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                            {b.deliveryDetails?.fulfillmentMode ?? 'entrega_chef'} · Destinatário:{' '}
+                            {b.deliveryDetails?.recipientName ?? b.clientName} · Tentativas:{' '}
+                            {b.deliveryDetails?.attempts.length ?? 0}
+                          </Text>
+                        </View>
+                        <StatusPill label={BOOKING_LABEL[b.status] ?? b.status} tone="info" />
+                      </View>
+                    ))
+                  )}
+                </View>
+              ) : null}
+
+              {/* 18. LIVE OPERACIONAL (RESTRITO A ATIVOS) */}
+              {mod === 'live_map' ? (
+                <View style={styles.gap12}>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>
+                      DuChef Live Operacional ({activeLiveSessions.length} sessões ativas)
+                    </Text>
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>
+                      Privacidade LGPD: sessões encerradas, concluídas ou canceladas são automaticamente excluídas desta visão operacional.
+                    </Text>
+                  </View>
+                  {activeLiveSessions.length === 0 ? (
+                    <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>
+                        Nenhuma rota ativa no momento. Inicie uma sessão DuChef Live em uma reserva paga.
+                      </Text>
+                    </View>
+                  ) : (
+                    activeLiveSessions.map((sess) => {
+                      const chef = chefs.find((c) => c.id === sess.chefId);
+                      return (
+                        <View key={sess.id} style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                          <View style={styles.rowBetween}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>
+                              {sess.bookingCode} · {chef?.name ?? sess.chefId} ({sess.modality})
+                            </Text>
+                            <StatusPill label={`~${sess.etaMinutes} min`} tone="primary" />
+                          </View>
+                          <LiveMapView
+                            session={sess}
+                            palette={palette}
+                            chefName={chef?.name ?? 'Profissional'}
+                          />
+                        </View>
+                      );
+                    })
+                  )}
+                </View>
+              ) : null}
+
+              {/* 19. CANCELAMENTOS */}
+              {mod === 'cancellations' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>
+                    Cancelamentos ({cancelledBookings.length})
+                  </Text>
+                  <Divider />
+                  {cancelledBookings.length === 0 ? (
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>Nenhum cancelamento registrado.</Text>
+                  ) : (
+                    cancelledBookings.map((b) => (
+                      <View key={b.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            {b.code} · {b.clientName}
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>
+                            Motivo: {b.cancelReason ?? 'Cancelado em demonstração'}
+                          </Text>
+                        </View>
+                        <StatusPill label={formatBRL(b.totalPrice)} tone="danger" />
+                      </View>
+                    ))
+                  )}
+                </View>
+              ) : null}
+
+              {/* 20. ESTORNOS DEMO */}
+              {mod === 'refunds' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>Estornos simulados</Text>
+                  <Divider />
+                  {bookings
+                    .filter((b) => b.paymentStatus === 'reembolsado_demo')
+                    .map((b) => (
+                      <View key={b.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            {b.code} · {b.clientName}
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>{b.cancelReason ?? 'Estorno integral demo'}</Text>
+                        </View>
+                        <StatusPill label={`Estornado ${formatBRL(b.totalPrice)}`} tone="info" />
+                      </View>
+                    ))}
+                  {bookings.filter((b) => b.paymentStatus === 'reembolsado_demo').length === 0 ? (
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>Nenhum estorno demonstrativo registrado.</Text>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* 21. AUDITORIA */}
+              {mod === 'audit' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>
+                    Trilha de Auditoria ({auditLogs.length})
+                  </Text>
+                  <Divider />
+                  {auditLogs.slice(0, 25).map((log) => (
+                    <View key={log.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>
+                          {log.action} · {log.entityType}:{log.entityId}
+                        </Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{log.summary}</Text>
+                      </View>
+                      <StatusPill label={log.actorRole} tone="neutral" />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 22. SEGURANÇA & VERIFICAÇÃO */}
+              {mod === 'security' ? (
+                <View style={styles.gap12}>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>
+                      Dossiês Sanitários & Profissionais ({verificationProfiles.length})
+                    </Text>
+                    <Divider />
+                    {verificationProfiles.map((vp) => (
+                      <View key={vp.chefId} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            {vp.legalName} ({vp.documentMasked})
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                            {vp.training} · Raio {vp.serviceAreaKm} km
+                          </Text>
+                        </View>
+                        <StatusPill
+                          label={vp.sanitaryDocStatus}
+                          tone={vp.sanitaryDocStatus === 'revisado_demo' ? 'success' : 'warning'}
+                        />
+                        {vp.sanitaryDocStatus !== 'revisado_demo' ? (
+                          <Button
+                            label="Revisar (Demo)"
+                            size="sm"
+                            onPress={() =>
+                              reviewVerificationProfile(
+                                vp.chefId,
+                                'revisado_demo',
+                                'approved',
+                                'Revisado em ambiente demonstrativo.'
+                              )
+                            }
+                          />
+                        ) : null}
+                      </View>
+                    ))}
+                  </View>
+
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>
+                      Incidentes ({safetyIncidents.length}) & Bloqueios ({blockedUsers.length})
+                    </Text>
+                    <Divider />
+                    {safetyIncidents.map((inc) => (
+                      <View key={inc.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            {inc.bookingCode} · {inc.category}
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textSecondary }]}>{inc.description}</Text>
+                        </View>
+                        <StatusPill label={inc.status} tone="warning" />
+                      </View>
+                    ))}
+                    {blockedUsers.map((bu) => (
+                      <View key={bu.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
+                            Bloqueado: {bu.targetName} ({bu.targetRole})
+                          </Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>{bu.reason}</Text>
+                        </View>
+                        <StatusPill label="Bloqueado" tone="danger" />
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
               {/* 15. CONFIGURAÇÕES */}
               {mod === 'settings' ? (
                 <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
@@ -883,6 +1231,24 @@ export default function AdminSaaSScreen() {
                       onValueChange={(v) => updatePlatformSettings({ autoApproveDemo: v })}
                       trackColor={{ false: palette.borderStrong, true: palette.primary }}
                     />
+                  </View>
+                  <Divider />
+                  <View style={{ gap: 8 }}>
+                    <Text style={[styles.cellTitle, { color: palette.text }]}>
+                      Custeio de cupons promocionais
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <Chip
+                        label="100% Plataforma (padrão)"
+                        selected={platformSettings.discountFundingRule === 'platform'}
+                        onPress={() => updatePlatformSettings({ discountFundingRule: 'platform' })}
+                      />
+                      <Chip
+                        label="Dividido 50/50 Plataforma e Chef"
+                        selected={platformSettings.discountFundingRule === 'split_50_50'}
+                        onPress={() => updatePlatformSettings({ discountFundingRule: 'split_50_50' })}
+                      />
+                    </View>
                   </View>
                   <Divider />
                   <Button

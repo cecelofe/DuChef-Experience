@@ -20,6 +20,9 @@ export interface ChefMenu {
   courses: string[];
   dietaryTags: string[];
   durationHours: number;
+  ingredientsSummary?: string[];
+  crossContaminationRisks?: string[];
+  storageInstructions?: string;
 }
 
 export interface Chef {
@@ -45,6 +48,8 @@ export interface Chef {
   availableToday: boolean;
   recommended: boolean;
   startingPrice: number;
+  maxGuests: number;
+  verifiedDietaryTags: string[];
   ingredientPolicy: string;
   categories: string[];
   specialties: string[];
@@ -66,6 +71,10 @@ export interface Dish {
   priceEstimate: number;
   prepTimeMin: number;
   dietaryTags: string[];
+  ingredients?: string[];
+  crossContaminationRisks?: string[];
+  substitutions?: string[];
+  storageInstructions?: string;
 }
 
 export interface Experience {
@@ -99,14 +108,39 @@ export interface Review {
   visible: boolean;
 }
 
+export type ServiceModalityId =
+  | 'chef_em_casa'
+  | 'churrasqueiro'
+  | 'cozinheiro_residencial'
+  | 'festas_eventos'
+  | 'jantar_romantico'
+  | 'buffet'
+  | 'confeitaria'
+  | 'refeicoes_personalizadas'
+  | 'marmitas'
+  | 'entregas_gastronomicas'
+  | 'experiencias_culinarias'
+  | 'aulas_gastronomia'
+  | 'contratacao_recorrente';
+
+export type BookingFlowKind = 'presencial' | 'entrega';
+
 export type BookingStatus =
   | 'solicitado'
-  | 'confirmado'
+  | 'proposta_recebida'
+  | 'aceito'
+  | 'pago_simulado'
   | 'preparo'
+  | 'embalando'
+  | 'saiu_entrega'
+  | 'entregue'
   | 'a_caminho'
+  | 'chegou'
   | 'em_andamento'
   | 'concluido'
   | 'cancelado';
+
+export type PaymentStatus = 'pendente' | 'simulado_pago' | 'reembolsado_demo';
 
 export type IngredientProvider = 'chef' | 'cliente' | 'conjunto';
 export type PaymentMethod = 'cartao_simulado' | 'pix_simulado' | 'apple_pay_simulado';
@@ -117,32 +151,133 @@ export interface BookingAddon {
   price: number;
 }
 
+export type FulfillmentMode = 'entrega_chef' | 'entrega_parceiro_demo' | 'retirada';
+
+export interface DeliveryAttemptRecord {
+  id: string;
+  timestamp: string;
+  outcome: 'entregue' | 'destinatario_ausente' | 'reagendado';
+  note: string;
+}
+
+export interface DeliveryDetails {
+  fulfillmentMode: FulfillmentMode;
+  recipientName: string;
+  instructions: string;
+  scheduledWindowLabel?: string;
+  deliveryFeeCents: number;
+  radiusKm: number;
+  proofNote?: string;
+  absentAction?: 'aguardar_15_min' | 'deixar_portaria' | 'reagendar';
+  attempts: DeliveryAttemptRecord[];
+}
+
+export interface ConfirmationCodeRecord {
+  code: string;
+  purpose: 'chegada' | 'entrega';
+  expiresAt: string;
+  attempts: number;
+  maxAttempts: number;
+  verifiedAt?: string;
+  locked?: boolean;
+}
+
+export interface CheckInOutRecord {
+  checkedInAt?: string;
+  checkedOutAt?: string;
+  clientConfirmedCompletionAt?: string;
+}
+
+export interface TrustedContactShare {
+  contactName: string;
+  contactPhone: string;
+  sharedAt: string;
+  summaryText: string;
+}
+
+export interface ExtraExpenseRequest {
+  id: string;
+  description: string;
+  amount: number;
+  amountCents: number;
+  receiptLabel?: string;
+  status: 'pendente' | 'aprovada' | 'recusada';
+  requestedAt: string;
+  decidedAt?: string;
+}
+
+export interface FoodSafetyProfile {
+  allergens: string[];
+  intolerances: string[];
+  crossContaminationRisks: string[];
+  substitutions: string[];
+  storageInstructions: string;
+}
+
 export interface Booking {
   id: string;
   code: string;
   chefId: string;
   clientName: string;
   serviceType: string;
+  modalityId?: ServiceModalityId;
+  flowKind?: BookingFlowKind;
   menuId: string;
   menuTitle: string;
   selectedDishIds: string[];
   date: string;
   time: string;
+  endTime: string;
+  durationHours: number;
+  prepMinutes: number;
+  travelMinutes: number;
   guests: number;
   address: string;
   dietaryNotes: string;
   allergies: string[];
+  foodSafety?: FoodSafetyProfile;
+  dietaryConfirmationRequired?: boolean;
+  dietaryConfirmedByChef?: boolean;
+  dietaryConfirmedAt?: string;
+  proposalId?: string;
   ingredientProvider: IngredientProvider;
   addons: BookingAddon[];
+  extraExpenses?: ExtraExpenseRequest[];
+  deliveryDetails?: DeliveryDetails;
+  arrivalCode?: ConfirmationCodeRecord;
+  deliveryCode?: ConfirmationCodeRecord;
+  checkInOut?: CheckInOutRecord;
+  trustedContact?: TrustedContactShare;
+  recurrencePlanId?: string;
   baseSubtotal: number;
   ingredientsCost: number;
+  travelFee: number;
+  deliveryFee?: number;
   addonsTotal: number;
+  extraExpensesTotal?: number;
+  tipAmount?: number;
   platformFee: number;
+  platformCommission: number;
   discountAmount: number;
   couponCode?: string;
   totalPrice: number;
+  chefNetPayout: number;
+  baseSubtotalCents: number;
+  ingredientsCostCents: number;
+  travelFeeCents: number;
+  deliveryFeeCents?: number;
+  addonsTotalCents: number;
+  extraExpensesTotalCents?: number;
+  tipAmountCents?: number;
+  platformFeeCents: number;
+  platformCommissionCents: number;
+  discountAmountCents: number;
+  totalPriceCents: number;
+  chefNetPayoutCents: number;
   paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
   status: BookingStatus;
+  cancelReason?: string;
   createdAt: string;
   reviewed?: boolean;
 }
@@ -153,28 +288,55 @@ export interface QuoteProposal {
   chefId: string;
   clientName: string;
   serviceType: string;
+  menuId?: string;
+  menuTitle?: string;
+  durationHours?: number;
   date: string;
   time: string;
   guests: number;
   address: string;
   dietaryNotes: string;
+  allergies: string[];
+  ingredientProvider: IngredientProvider;
+  addons: BookingAddon[];
   estimatedTotal: number;
+  estimatedTotalCents: number;
   chefNote: string;
   status: 'solicitado' | 'enviada' | 'aceita' | 'recusada';
+  acceptedBookingId?: string;
+  acceptedAt?: string;
   createdAt: string;
 }
 
-export type MessageKind = 'text' | 'image' | 'voice' | 'proposal' | 'menu';
+export type MessageKind =
+  | 'text'
+  | 'image'
+  | 'voice'
+  | 'proposal'
+  | 'menu'
+  | 'status_update'
+  | 'extra_expense'
+  | 'change_request';
+
+export type MessageDeliveryState = 'sending' | 'sent' | 'failed';
 
 export interface ChatMessage {
   id: string;
-  sender: 'client' | 'pro';
+  sender: 'client' | 'pro' | 'system';
   kind: MessageKind;
   text: string;
   timestamp: string;
   read: boolean;
+  deliveryState?: MessageDeliveryState;
   imageUrl?: string;
   voiceDurationSec?: number;
+  extraExpenseData?: {
+    expenseId: string;
+    description: string;
+    amount: number;
+    receiptLabel?: string;
+    status: 'pendente' | 'aprovada' | 'recusada';
+  };
   proposalData?: {
     proposalId?: string;
     title: string;
@@ -300,7 +462,7 @@ export interface WalletTransaction {
   title: string;
   date: string;
   amount: number;
-  type: 'credito' | 'saque' | 'assinatura';
+  type: 'credito' | 'saque' | 'assinatura' | 'estorno' | 'gorjeta' | 'despesa_extra';
   status: 'disponivel' | 'processando' | 'concluido';
 }
 
@@ -326,6 +488,173 @@ export interface ProSettings {
 
 export interface PlatformSettings {
   commissionPercent: number;
+  clientServiceFeePercent: number;
   autoApproveDemo: boolean;
   maintenanceMode: boolean;
+  discountFundingRule: 'platform' | 'split_50_50';
+  activeAdminRole: AdminRole;
+}
+
+// ==========================================
+// DuChef V3 — Smart Marketplace 360 Types
+// ==========================================
+
+export type LiveTrackingMode = 'demo' | 'real_gps';
+export type LiveTrackingModality = 'chef_a_caminho' | 'entrega_refeicao' | 'entrega_encomenda';
+export type LiveConnectionState = 'connected' | 'reconnecting' | 'offline' | 'permission_denied';
+
+export interface LiveCoordinate {
+  latitude: number;
+  longitude: number;
+  accuracyMeters?: number;
+  timestamp: number;
+  source: LiveTrackingMode;
+}
+
+export interface LiveTrackingSession {
+  id: string;
+  bookingId: string;
+  bookingCode: string;
+  chefId: string;
+  clientName: string;
+  modality: LiveTrackingModality;
+  mode: LiveTrackingMode;
+  status: 'ativa' | 'pausada' | 'encerrada';
+  connectionState: LiveConnectionState;
+  accessToken: string;
+  participantIds: string[];
+  origin: LiveCoordinate;
+  destination: LiveCoordinate;
+  destinationLabel: string;
+  currentPosition: LiveCoordinate;
+  routeWaypoints: { latitude: number; longitude: number }[];
+  demoProgress: number;
+  distanceRemainingKm: number;
+  etaMinutes: number;
+  etaApproximate: true;
+  estimatedArrivalClock: string;
+  lastUpdatedAt: number;
+  staleThresholdMs: number;
+  delayMinutes?: number;
+  delayReason?: string;
+  retentionExpiresAt: string;
+  endedAt?: string;
+  endReason?: 'arrived' | 'delivered' | 'cancelled' | 'manual_stop';
+}
+
+export interface FavoriteAddress {
+  id: string;
+  label: string;
+  street: string;
+  neighborhood: string;
+  city: string;
+  instructions?: string;
+}
+
+export type RecurrenceFrequency =
+  | 'semanal'
+  | 'quinzenal'
+  | 'mensal'
+  | 'refeicoes_semana'
+  | 'entregas_recorrentes'
+  | 'evento_repetido';
+
+export interface RecurrenceOccurrence {
+  id: string;
+  date: string;
+  time: string;
+  status: 'agendada' | 'pausada' | 'cancelada' | 'convertida_demo';
+  conflictReason?: string;
+}
+
+export interface RecurringPlan {
+  id: string;
+  code: string;
+  chefId: string;
+  clientName: string;
+  modalityId: ServiceModalityId;
+  menuTitle: string;
+  frequency: RecurrenceFrequency;
+  time: string;
+  guests: number;
+  estimatedPerOccurrence: number;
+  status: 'ativa' | 'pausada' | 'cancelada';
+  occurrences: RecurrenceOccurrence[];
+  createdAt: string;
+}
+
+export interface ProfessionalVerificationProfile {
+  chefId: string;
+  legalName: string;
+  documentType: 'CPF_DEMO' | 'CNPJ_DEMO';
+  documentMasked: string;
+  training: string;
+  certifications: string[];
+  sanitaryDocStatus: 'nao_enviado' | 'pendente_demo' | 'revisado_demo';
+  bankInfoMasked: string;
+  serviceAreaKm: number;
+  termsAcceptedAt?: string;
+  reviewerNote?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+}
+
+export interface SafetyIncident {
+  id: string;
+  bookingCode: string;
+  reporterRole: 'client' | 'pro';
+  reporterName: string;
+  category: 'atraso' | 'ausencia' | 'entrega_nao_recebida' | 'servico_incompleto' | 'alergia_alimentar' | 'conduta' | 'outro';
+  description: string;
+  attachmentLabel?: string;
+  status: 'aberto' | 'em_analise' | 'resolvido';
+  createdAt: string;
+}
+
+export interface BlockedUserRecord {
+  id: string;
+  targetId: string;
+  targetName: string;
+  targetRole: 'client' | 'pro';
+  reason: string;
+  createdAt: string;
+}
+
+export interface WasteCostLog {
+  id: string;
+  bookingCode?: string;
+  item: string;
+  wastedQty: string;
+  estimatedLoss: number;
+  reason: string;
+  date: string;
+}
+
+export interface NotificationPreferences {
+  bookings: boolean;
+  proposals: boolean;
+  payments: boolean;
+  liveTracking: boolean;
+  delays: boolean;
+  support: boolean;
+}
+
+export interface ConsentRecord {
+  key: 'termos_uso' | 'politica_privacidade' | 'localizacao_foreground' | 'notificacoes';
+  granted: boolean;
+  version: string;
+  recordedAt: string;
+}
+
+export type AdminRole = 'super_admin' | 'operacoes' | 'financeiro' | 'suporte_seguranca';
+
+export interface AuditLogEntry {
+  id: string;
+  timestamp: string;
+  actorRole: 'client' | 'pro' | 'admin';
+  adminRole?: AdminRole;
+  action: string;
+  entityType: string;
+  entityId: string;
+  summary: string;
 }

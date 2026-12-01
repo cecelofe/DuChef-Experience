@@ -15,13 +15,31 @@ import {
   Chip,
   CleanImage,
   Divider,
+  EmptyState,
+  ErrorBanner,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
 import { ALLERGY_OPTIONS, BOOKING_ADDONS } from '@/src/data/seed';
+import { hasScheduleConflict } from '@/src/services/bookingRules';
+import {
+  ALL_SERVICE_MODALITIES,
+  getModalityRule,
+  inferModalityFromServiceText,
+} from '@/src/services/modalities';
 import { calculateBookingPrice, validateCoupon } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
-import { Booking, BookingAddon, Coupon, IngredientProvider, PaymentMethod } from '@/src/types/duchef';
+import {
+  Booking,
+  BookingAddon,
+  Coupon,
+  FulfillmentMode,
+  IngredientProvider,
+  PaymentMethod,
+  RecurrenceFrequency,
+  ServiceModalityId,
+} from '@/src/types/duchef';
+import { getRelativeIsoDate, computeServiceScheduleWindow } from '@/src/utils/dates';
 
 const STEPS = [
   '1. Sua experiência',
@@ -37,6 +55,7 @@ export default function BookingFourStepWizard() {
     chefId?: string;
     menuId?: string;
     date?: string;
+    time?: string;
     guests?: string;
     service?: string;
   }>();
@@ -46,47 +65,70 @@ export default function BookingFourStepWizard() {
     palette,
     chefs,
     dishes,
+    bookings,
     coupons,
     userProfile,
+    favoriteAddresses,
     platformSettings,
     createBooking,
+    createRecurringPlan,
     ensureConversationWithChef,
     showToast,
   } = useDuChef();
 
   const approvedChefs = useMemo(
-    () => chefs.filter((c) => c.approvalStatus === 'approved'),
+    () => chefs.filter((c) => c.approvalStatus === 'approved' && c.menus.length > 0),
     [chefs]
   );
 
   const [step, setStep] = useState(0);
-  const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? 'chef-1');
+  const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? '');
   const chef = approvedChefs.find((c) => c.id === chefId) ?? approvedChefs[0];
 
   // Etapa 1 — Sua experiência
-  const [serviceType, setServiceType] = useState(params.service ?? chef.services[0]);
-  const [date, setDate] = useState(params.date ?? chef.availableDates[0] ?? '2026-12-05');
-  const [time, setTime] = useState('20:00');
+  const [serviceType, setServiceType] = useState(
+    params.service ?? chef?.services[0] ?? 'Chef em casa'
+  );
+  const [modalityId, setModalityId] = useState<ServiceModalityId>(() =>
+    inferModalityFromServiceText(params.service ?? chef?.services[0] ?? 'Chef em casa', chef?.categories)
+  );
+  const modRule = getModalityRule(modalityId);
+  const [fulfillmentMode, setFulfillmentMode] = useState<FulfillmentMode>('entrega_chef');
+  const [deliveryWindow, setDeliveryWindow] = useState('19:30 – 20:30');
+  const [recipientName, setRecipientName] = useState(userProfile.name);
+  const [deliveryInstructions, setDeliveryInstructions] = useState('Deixar na portaria se não houver resposta em 5 min.');
+  const [recurrenceEnabled, setRecurrenceEnabled] = useState(false);
+  const [recurrenceFrequency, setRecurrenceFrequency] = useState<RecurrenceFrequency>('semanal');
+  const [date, setDate] = useState(
+    params.date ?? chef?.availableDates[0] ?? getRelativeIsoDate(3)
+  );
+  const [time, setTime] = useState(params.time ?? '20:00');
   const [guests, setGuests] = useState(Math.max(2, parseInt(params.guests ?? '6', 10) || 6));
   const [address, setAddress] = useState(userProfile.address);
 
   // Etapa 2 — Cardápio
-  const [menuId, setMenuId] = useState(params.menuId ?? chef.menus[0].id);
-  const selectedMenu = chef.menus.find((m) => m.id === menuId) ?? chef.menus[0];
-  const chefDishes = useMemo(() => dishes.filter((d) => d.chefId === chef.id), [dishes, chef.id]);
+  const [menuId, setMenuId] = useState(params.menuId ?? chef?.menus[0]?.id ?? '');
+  const selectedMenu = chef?.menus.find((m) => m.id === menuId) ?? chef?.menus[0];
+  const chefDishes = useMemo(
+    () => (chef ? dishes.filter((d) => d.chefId === chef.id) : []),
+    [dishes, chef]
+  );
   const [selectedDishIds, setSelectedDishIds] = useState<string[]>(() =>
     chefDishes.map((d) => d.id)
   );
 
   const handleSelectChef = (nextId: string) => {
-    if (nextId === chef.id) return;
+    if (!chef || nextId === chef.id) return;
     const nextChef = approvedChefs.find((c) => c.id === nextId);
     if (!nextChef) return;
+    const nextService = nextChef.services[0] ?? 'Chef em casa';
     setChefId(nextId);
-    setServiceType(nextChef.services[0] ?? 'Chef em casa');
-    setDate(nextChef.availableDates[0] ?? '2026-12-05');
+    setServiceType(nextService);
+    setModalityId(inferModalityFromServiceText(nextService, nextChef.categories));
+    setDate(nextChef.availableDates[0] ?? getRelativeIsoDate(3));
     setMenuId(nextChef.menus[0]?.id ?? '');
     setSelectedDishIds(dishes.filter((d) => d.chefId === nextId).map((d) => d.id));
+    setBookingError(null);
   };
   const [allergies, setAllergies] = useState<string[]>([]);
   const [dietaryNotes, setDietaryNotes] = useState('');
@@ -101,6 +143,8 @@ export default function BookingFourStepWizard() {
   // Etapa 4 — Confirmação
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cartao_simulado');
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedAddons: BookingAddon[] = useMemo(
     () =>
@@ -112,17 +156,70 @@ export default function BookingFourStepWizard() {
     [selectedAddonIds]
   );
 
+  const effectiveDeliveryFee =
+    modRule.flowKind === 'entrega' && fulfillmentMode !== 'retirada'
+      ? fulfillmentMode === 'entrega_parceiro_demo'
+        ? modRule.baseDeliveryFee + 10
+        : modRule.baseDeliveryFee
+      : 0;
+
   const pricing = useMemo(
     () =>
       calculateBookingPrice({
-        pricePerGuest: selectedMenu.pricePerGuest,
+        pricePerGuest: selectedMenu?.pricePerGuest ?? 0,
         guests,
-        ingredientProvider,
-        addons: selectedAddons,
+        ingredientProvider: modRule.supportsIngredientProvider ? ingredientProvider : 'cliente',
+        addons: modRule.supportsAddons ? selectedAddons : [],
+        distanceKm: chef?.distanceKm ?? 0,
+        travelFeeOverrideCents: modRule.flowKind === 'entrega' ? 0 : undefined,
+        deliveryFee: effectiveDeliveryFee,
         coupon: appliedCoupon,
+        discountFundingRule: platformSettings.discountFundingRule,
         commissionPercent: platformSettings.commissionPercent,
+        clientServiceFeePercent: platformSettings.clientServiceFeePercent,
       }),
-    [selectedMenu, guests, ingredientProvider, selectedAddons, appliedCoupon, platformSettings.commissionPercent]
+    [
+      selectedMenu,
+      guests,
+      modRule.supportsIngredientProvider,
+      modRule.supportsAddons,
+      modRule.flowKind,
+      ingredientProvider,
+      selectedAddons,
+      chef?.distanceKm,
+      effectiveDeliveryFee,
+      appliedCoupon,
+      platformSettings.discountFundingRule,
+      platformSettings.commissionPercent,
+      platformSettings.clientServiceFeePercent,
+    ]
+  );
+
+  if (!chef || !selectedMenu) {
+    return (
+      <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
+        <EmptyState
+          icon="restaurant-outline"
+          title="Nenhum profissional ou cardápio disponível"
+          description="Volte para Explorar para selecionar um chef com cardápios ativos."
+          actionLabel="Explorar chefs"
+          onAction={() => router.replace('/client/explore')}
+        />
+      </View>
+    );
+  }
+
+  const scheduleWindow = computeServiceScheduleWindow({
+    startTime: time,
+    durationHours: selectedMenu.durationHours,
+    distanceKm: chef.distanceKm,
+  });
+  const slotConflict = hasScheduleConflict(chef.id, date, time, bookings, {
+    durationHours: selectedMenu.durationHours,
+    distanceKm: chef.distanceKm,
+  });
+  const unverifiedAllergies = allergies.filter(
+    (tag) => !chef.verifiedDietaryTags.includes(tag) && !selectedMenu.dietaryTags.includes(tag)
   );
 
   const toggleDish = (id: string) => {
@@ -157,36 +254,62 @@ export default function BookingFourStepWizard() {
   };
 
   const handleConfirmBooking = () => {
-    if (!address.trim()) {
-      showToast('Informe o endereço', 'O endereço é obrigatório para o atendimento.', 'error');
-      setStep(0);
-      return;
+    if (submitting || confirmedBooking) return;
+    setSubmitting(true);
+    setBookingError(null);
+    try {
+      const res = createBooking({
+        chefId: chef.id,
+        clientName: userProfile.name,
+        serviceType,
+        modalityId,
+        flowKind: modRule.flowKind,
+        fulfillmentMode: modRule.flowKind === 'entrega' ? fulfillmentMode : undefined,
+        recipientName: modRule.flowKind === 'entrega' ? recipientName.trim() || userProfile.name : undefined,
+        deliveryInstructions:
+          modRule.flowKind === 'entrega'
+            ? `Janela ${deliveryWindow} · ${deliveryInstructions.trim()}`
+            : undefined,
+        menuId: selectedMenu.id,
+        selectedDishIds,
+        date,
+        time,
+        guests,
+        address: address.trim(),
+        dietaryNotes: dietaryNotes.trim() || 'Sem observações adicionais.',
+        allergies,
+        ingredientProvider: modRule.supportsIngredientProvider ? ingredientProvider : 'cliente',
+        addons: modRule.supportsAddons ? selectedAddons : [],
+        couponCode: appliedCoupon?.code,
+        paymentMethod,
+      });
+      if (!res.ok) {
+        setBookingError(res.error);
+        if (
+          res.error.includes('endereço') ||
+          res.error.includes('data') ||
+          res.error.includes('horário') ||
+          res.error.includes('agenda')
+        ) {
+          setStep(0);
+        }
+        return;
+      }
+      if (recurrenceEnabled && modRule.supportsRecurrence) {
+        createRecurringPlan({
+          chefId: chef.id,
+          modalityId,
+          frequency: recurrenceFrequency,
+          startDateIso: date,
+          time,
+          guests,
+          estimatedPerOccurrence: res.booking.totalPrice,
+        });
+      }
+      setConfirmedBooking(res.booking);
+    } finally {
+      setSubmitting(false);
     }
-    const created = createBooking({
-      chefId: chef.id,
-      clientName: userProfile.name,
-      serviceType,
-      menuId: selectedMenu.id,
-      menuTitle: selectedMenu.title,
-      selectedDishIds,
-      date,
-      time,
-      guests,
-      address: address.trim(),
-      dietaryNotes: dietaryNotes.trim() || 'Sem observações adicionais.',
-      allergies,
-      ingredientProvider,
-      addons: selectedAddons,
-      baseSubtotal: pricing.baseSubtotal,
-      ingredientsCost: pricing.ingredientsCost,
-      addonsTotal: pricing.addonsTotal,
-      platformFee: pricing.platformFee,
-      discountAmount: pricing.discountAmount,
-      couponCode: appliedCoupon?.code,
-      totalPrice: pricing.totalPrice,
-      paymentMethod,
-    });
-    setConfirmedBooking(created);
   };
 
   return (
@@ -216,7 +339,7 @@ export default function BookingFourStepWizard() {
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={[styles.headerTitle, { color: palette.text }]}>
-                {confirmedBooking ? 'Reserva confirmada' : STEPS[step]}
+                {confirmedBooking ? 'Solicitação enviada' : STEPS[step]}
               </Text>
               <Text style={[styles.headerSub, { color: palette.textSecondary }]}>
                 {chef.name}
@@ -243,6 +366,20 @@ export default function BookingFourStepWizard() {
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
+          {bookingError ? (
+            <View style={{ marginBottom: 14 }}>
+              <ErrorBanner title="Verifique os dados da reserva" message={bookingError} />
+            </View>
+          ) : null}
+          {slotConflict && !confirmedBooking ? (
+            <View style={{ marginBottom: 14 }}>
+              <ErrorBanner
+                title="Horário indisponível"
+                message={`${chef.name} já possui outro atendimento em ${formatDateBR(date)} às ${time}. Escolha outro horário ou data.`}
+                tone="warning"
+              />
+            </View>
+          ) : null}
           {/* ETAPA 1 — SUA EXPERIÊNCIA */}
           {step === 0 ? (
             <View style={styles.gap20}>
@@ -281,18 +418,93 @@ export default function BookingFourStepWizard() {
               <Divider />
 
               <View style={styles.gap10}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>Tipo de serviço</Text>
+                <Text style={[styles.secTitle, { color: palette.text }]}>Modalidade do serviço (13 formatos)</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {ALL_SERVICE_MODALITIES.map((mod) => (
+                    <Chip
+                      key={mod.id}
+                      label={mod.label}
+                      selected={modalityId === mod.id}
+                      onPress={() => {
+                        setModalityId(mod.id);
+                        setServiceType(mod.label);
+                        if (!mod.supportsRecurrence) setRecurrenceEnabled(false);
+                      }}
+                    />
+                  ))}
+                </ScrollView>
+                <Text style={[styles.smallNote, { color: palette.textSecondary }]}>
+                  {modRule.shortDesc} · Fluxo {modRule.flowKind === 'entrega' ? 'Logística / Entrega' : 'Atendimento Presencial'}
+                </Text>
                 <View style={styles.wrapRow}>
                   {chef.services.map((srv) => (
                     <Chip
                       key={srv}
                       label={srv}
                       selected={serviceType === srv}
-                      onPress={() => setServiceType(srv)}
+                      onPress={() => {
+                        setServiceType(srv);
+                        setModalityId(inferModalityFromServiceText(srv, chef.categories));
+                      }}
                     />
                   ))}
                 </View>
               </View>
+
+              {modRule.supportsDeliveryMode ? (
+                <View style={[styles.optionBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, gap: 10 }]}>
+                  <Text style={[styles.secTitle, { color: palette.text }]}>Logística de entrega ou retirada</Text>
+                  <View style={styles.wrapRow}>
+                    <Chip
+                      label="Entrega pelo chef"
+                      selected={fulfillmentMode === 'entrega_chef'}
+                      onPress={() => setFulfillmentMode('entrega_chef')}
+                    />
+                    <Chip
+                      label="Entregador parceiro (Demo)"
+                      selected={fulfillmentMode === 'entrega_parceiro_demo'}
+                      onPress={() => setFulfillmentMode('entrega_parceiro_demo')}
+                    />
+                    {modRule.supportsPickup ? (
+                      <Chip
+                        label="Retirada no local (R$ 0)"
+                        selected={fulfillmentMode === 'retirada'}
+                        onPress={() => setFulfillmentMode('retirada')}
+                      />
+                    ) : null}
+                  </View>
+                  <View style={styles.wrapRow}>
+                    {['11:30 – 12:30', '18:30 – 19:30', '19:30 – 20:30'].map((w) => (
+                      <Chip
+                        key={w}
+                        label={w}
+                        selected={deliveryWindow === w}
+                        onPress={() => setDeliveryWindow(w)}
+                      />
+                    ))}
+                  </View>
+                  <TextInput
+                    value={recipientName}
+                    onChangeText={setRecipientName}
+                    placeholder="Nome de quem vai receber"
+                    placeholderTextColor={palette.textMuted}
+                    style={[
+                      styles.input,
+                      { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+                    ]}
+                  />
+                  <TextInput
+                    value={deliveryInstructions}
+                    onChangeText={setDeliveryInstructions}
+                    placeholder="Instruções de portaria, embalagem térmica ou retirada"
+                    placeholderTextColor={palette.textMuted}
+                    style={[
+                      styles.input,
+                      { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text },
+                    ]}
+                  />
+                </View>
+              ) : null}
 
               <Divider />
 
@@ -313,6 +525,9 @@ export default function BookingFourStepWizard() {
                     <Chip key={t} label={t} selected={time === t} onPress={() => setTime(t)} />
                   ))}
                 </View>
+                <Text style={[styles.smallNote, { color: palette.textSecondary }]}>
+                  Janela do serviço: {time} – {scheduleWindow.endTime} · preparo {scheduleWindow.prepMinutes} min + deslocamento {scheduleWindow.travelMinutes} min
+                </Text>
               </View>
 
               <Divider />
@@ -340,6 +555,21 @@ export default function BookingFourStepWizard() {
 
               <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>Localização</Text>
+                {favoriteAddresses.length > 0 ? (
+                  <View style={styles.wrapRow}>
+                    {favoriteAddresses.map((fav) => {
+                      const fullAddress = `${fav.street}, ${fav.neighborhood}, ${fav.city}`;
+                      return (
+                        <Chip
+                          key={fav.id}
+                          label={`${fav.label} · ${fav.neighborhood}`}
+                          selected={address === fullAddress}
+                          onPress={() => setAddress(fullAddress)}
+                        />
+                      );
+                    })}
+                  </View>
+                ) : null}
                 <TextInput
                   value={address}
                   onChangeText={setAddress}
@@ -352,6 +582,34 @@ export default function BookingFourStepWizard() {
                   ]}
                 />
               </View>
+
+              {modRule.supportsRecurrence ? (
+                <View style={[styles.optionBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, gap: 8 }]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>Repetir periodicamente (Demo)</Text>
+                    <Chip
+                      label={recurrenceEnabled ? 'Plano ativo' : 'Avulso'}
+                      selected={recurrenceEnabled}
+                      onPress={() => setRecurrenceEnabled((v) => !v)}
+                    />
+                  </View>
+                  {recurrenceEnabled ? (
+                    <View style={styles.wrapRow}>
+                      {(['semanal', 'quinzenal', 'mensal'] as const).map((freq) => (
+                        <Chip
+                          key={freq}
+                          label={freq}
+                          selected={recurrenceFrequency === freq}
+                          onPress={() => setRecurrenceFrequency(freq)}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                  <Text style={[styles.smallNote, { color: palette.textMuted }]}>
+                    Sem cobrança automática real; cada ocorrência futura passa por validação de agenda.
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
 
@@ -468,36 +726,40 @@ export default function BookingFourStepWizard() {
                 />
               </View>
 
-              <Divider />
+              {modRule.supportsIngredientProvider ? (
+                <>
+                  <Divider />
 
-              <View style={styles.gap10}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>
-                  Responsabilidade pelos ingredientes
-                </Text>
-                {[
-                  { id: 'chef' as const, title: 'Chef leva os ingredientes (+R$ 36/pessoa)', sub: 'Compras frescas feitas pelo chef no dia.' },
-                  { id: 'conjunto' as const, title: 'Lista dividida (+R$ 18/pessoa)', sub: 'Chef leva insumos especiais; você fornece básicos.' },
-                  { id: 'cliente' as const, title: 'Você compra os ingredientes (R$ 0)', sub: 'Receba a lista exata pelo chat.' },
-                ].map((opt) => {
-                  const active = ingredientProvider === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      onPress={() => setIngredientProvider(opt.id)}
-                      style={[
-                        styles.optionBox,
-                        {
-                          backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
-                          borderColor: active ? palette.primary : palette.border,
-                        },
-                      ]}
-                    >
-                      <Text style={[styles.optTitle, { color: palette.text }]}>{opt.title}</Text>
-                      <Text style={[styles.optDesc, { color: palette.textSecondary }]}>{opt.sub}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+                  <View style={styles.gap10}>
+                    <Text style={[styles.secTitle, { color: palette.text }]}>
+                      Responsabilidade pelos ingredientes
+                    </Text>
+                    {[
+                      { id: 'chef' as const, title: 'Chef leva os ingredientes (+R$ 36/pessoa)', sub: 'Compras frescas feitas pelo chef no dia.' },
+                      { id: 'conjunto' as const, title: 'Lista dividida (+R$ 18/pessoa)', sub: 'Chef leva insumos especiais; você fornece básicos.' },
+                      { id: 'cliente' as const, title: 'Você compra os ingredientes (R$ 0)', sub: 'Receba a lista exata pelo chat.' },
+                    ].map((opt) => {
+                      const active = ingredientProvider === opt.id;
+                      return (
+                        <Pressable
+                          key={opt.id}
+                          onPress={() => setIngredientProvider(opt.id)}
+                          style={[
+                            styles.optionBox,
+                            {
+                              backgroundColor: active ? palette.primarySoft : palette.surfaceSecondary,
+                              borderColor: active ? palette.primary : palette.border,
+                            },
+                          ]}
+                        >
+                          <Text style={[styles.optTitle, { color: palette.text }]}>{opt.title}</Text>
+                          <Text style={[styles.optDesc, { color: palette.textSecondary }]}>{opt.sub}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </>
+              ) : null}
             </View>
           ) : null}
 
@@ -520,25 +782,30 @@ export default function BookingFourStepWizard() {
                 {allergies.length > 0 ? (
                   <Text style={[styles.optDesc, { color: palette.warning }]}>
                     Restrições informadas: {allergies.join(', ')}
+                    {unverifiedAllergies.length > 0 ? ' (sujeito à confirmação do chef)' : ' (compatível)'}
                   </Text>
                 ) : null}
               </View>
 
-              <View style={styles.gap10}>
-                <Text style={[styles.secTitle, { color: palette.text }]}>Extras opcionais</Text>
-                <View style={styles.wrapRow}>
-                  {BOOKING_ADDONS.map((a) => (
-                    <Chip
-                      key={a.id}
-                      label={`${a.label} (+${formatBRL(a.price)})`}
-                      selected={selectedAddonIds.includes(a.id)}
-                      onPress={() => toggleAddon(a.id)}
-                    />
-                  ))}
-                </View>
-              </View>
+              {modRule.supportsAddons ? (
+                <>
+                  <View style={styles.gap10}>
+                    <Text style={[styles.secTitle, { color: palette.text }]}>Extras opcionais</Text>
+                    <View style={styles.wrapRow}>
+                      {BOOKING_ADDONS.map((a) => (
+                        <Chip
+                          key={a.id}
+                          label={`${a.label} (+${formatBRL(a.price)})`}
+                          selected={selectedAddonIds.includes(a.id)}
+                          onPress={() => toggleAddon(a.id)}
+                        />
+                      ))}
+                    </View>
+                  </View>
 
-              <Divider />
+                  <Divider />
+                </>
+              ) : null}
 
               <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>Cupom de desconto</Text>
@@ -596,6 +863,22 @@ export default function BookingFourStepWizard() {
                   </Text>
                   <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.ingredientsCost)}</Text>
                 </View>
+                {pricing.travelFee > 0 ? (
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                      Deslocamento ({chef.distanceKm} km)
+                    </Text>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.travelFee)}</Text>
+                  </View>
+                ) : null}
+                {pricing.deliveryFee > 0 ? (
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                      Taxa de entrega ({fulfillmentMode === 'entrega_parceiro_demo' ? 'Parceiro demo' : 'Chef'})
+                    </Text>
+                    <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.deliveryFee)}</Text>
+                  </View>
+                ) : null}
                 {pricing.addonsTotal > 0 ? (
                   <View style={styles.rowBetween}>
                     <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Extras</Text>
@@ -604,7 +887,7 @@ export default function BookingFourStepWizard() {
                 ) : null}
                 <View style={styles.rowBetween}>
                   <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
-                    Taxa de serviço ({platformSettings.commissionPercent}%)
+                    Taxa de serviço ({platformSettings.clientServiceFeePercent}%)
                   </Text>
                   <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.platformFee)}</Text>
                 </View>
@@ -632,7 +915,7 @@ export default function BookingFourStepWizard() {
               <View style={[styles.demoAlert, { backgroundColor: palette.primarySoft, borderColor: palette.primary }]}>
                 <Ionicons name="shield-checkmark-outline" size={20} color={palette.primary} />
                 <Text style={[styles.optDesc, { color: palette.primary, flex: 1 }]}>
-                  Modo demonstrativo: nenhuma cobrança real será realizada.
+                  Modo demonstrativo: nenhuma cobrança real será feita. Após o chef aceitar sua solicitação, você poderá confirmar o pagamento simulado em Reservas.
                 </Text>
               </View>
 
@@ -682,19 +965,20 @@ export default function BookingFourStepWizard() {
 
           {confirmedBooking ? (
             <View style={[styles.confirmedBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.primary }]}>
-              <View style={[styles.confirmCircle, { backgroundColor: palette.primary }]}>
-                <Ionicons name="checkmark" size={32} color={palette.primaryText} />
+              <View style={[styles.confirmCircle, { backgroundColor: palette.primarySoft }]}>
+                <Ionicons name="time-outline" size={32} color={palette.primary} />
               </View>
+              <StatusPill label="Aguardando aprovação do chef" tone="warning" />
               <Text style={[styles.confirmTitle, { color: palette.text }]}>
-                Reserva {confirmedBooking.code} confirmada!
+                Solicitação {confirmedBooking.code} enviada!
               </Text>
               <Text style={[styles.optDesc, { color: palette.textSecondary, textAlign: 'center' }]}>
-                {chef.name} já recebeu os detalhes para {formatDateBR(confirmedBooking.date)} às{' '}
-                {confirmedBooking.time} ({confirmedBooking.guests} pessoas).
+                {chef.name} recebeu seu pedido para {formatDateBR(confirmedBooking.date)} às{' '}
+                {confirmedBooking.time} ({confirmedBooking.guests} pessoas). Assim que o chef aceitar, você poderá liberar o pagamento simulado sem cobrança real.
               </Text>
               <View style={{ width: '100%', gap: 10, marginTop: 8 }}>
                 <Button
-                  label="Acompanhar serviço"
+                  label="Acompanhar solicitação"
                   onPress={() => router.replace(`/booking/${confirmedBooking.id}`)}
                   fullWidth
                 />
@@ -733,7 +1017,12 @@ export default function BookingFourStepWizard() {
             {step < 3 ? (
               <Button label="Continuar" iconRight="arrow-forward" onPress={() => setStep((s) => s + 1)} />
             ) : (
-              <Button label="Confirmar contratação" icon="checkmark" onPress={handleConfirmBooking} />
+              <Button
+                label={submitting ? 'Enviando...' : 'Enviar solicitação'}
+                icon="send-outline"
+                disabled={submitting}
+                onPress={handleConfirmBooking}
+              />
             )}
           </View>
         </View>

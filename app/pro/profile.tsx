@@ -33,7 +33,9 @@ export default function ProProfileScreen() {
     reviews,
     proSettings,
     proPlans,
+    verificationProfiles,
     updateProChefProfile,
+    submitVerificationProfile,
     requestSimulatedWithdrawal,
     switchProPlan,
     setRole,
@@ -41,6 +43,11 @@ export default function ProProfileScreen() {
 
   const chef = chefs.find((c) => c.id === proSettings.activeChefId) ?? chefs[0];
   const chefReviews = reviews.filter((r) => r.chefId === chef.id);
+  const myVerif = verificationProfiles.find((v) => v.chefId === chef.id);
+
+  const [legalName, setLegalName] = useState(myVerif?.legalName ?? chef.name);
+  const [docMasked, setDocMasked] = useState(myVerif?.documentMasked ?? 'CPF •••.456.789-00 (Demo)');
+  const [training, setTraining] = useState(myVerif?.training ?? 'Boas Práticas e Manipulação Segura de Alimentos');
 
   const [name, setName] = useState(chef.name);
   const [specialty, setSpecialty] = useState(chef.specialty);
@@ -210,6 +217,64 @@ export default function ProProfileScreen() {
                 <Text style={[styles.sub, { color: palette.textSecondary }]}>{rev.comment}</Text>
               </View>
             ))}
+          </View>
+
+          <Divider />
+
+          {/* Dossiê de Verificação (Demo) */}
+          <View style={[styles.walletBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+            <View style={styles.rowBetween}>
+              <Text style={[styles.secTitle, { color: palette.text }]}>Verificação & Segurança Alimentar</Text>
+              <StatusPill
+                label={
+                  myVerif?.sanitaryDocStatus === 'revisado_demo'
+                    ? 'Revisado Demo'
+                    : myVerif?.sanitaryDocStatus === 'pendente_demo'
+                      ? 'Em análise Demo'
+                      : 'Demonstrativo'
+                }
+                tone={myVerif?.sanitaryDocStatus === 'revisado_demo' ? 'success' : 'warning'}
+              />
+            </View>
+            <Text style={[styles.sub, { color: palette.textMuted }]}>
+              Sem validação documental real/KYC neste ambiente demonstrativo.
+            </Text>
+            <TextInput
+              value={legalName}
+              onChangeText={setLegalName}
+              placeholder="Razão social ou nome completo"
+              style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+            />
+            <TextInput
+              value={docMasked}
+              onChangeText={setDocMasked}
+              placeholder="Documento mascarado (CPF/CNPJ Demo)"
+              style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+            />
+            <TextInput
+              value={training}
+              onChangeText={setTraining}
+              placeholder="Formação sanitária / manipulação"
+              style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+            />
+            <Button
+              label="Enviar dossiê para revisão (Demo)"
+              variant="outline"
+              onPress={() =>
+                submitVerificationProfile({
+                  chefId: chef.id,
+                  legalName: legalName.trim() || chef.name,
+                  documentType: myVerif?.documentType ?? 'CPF_DEMO',
+                  documentMasked: docMasked.trim() || 'CPF •••.456.789-00 (Demo)',
+                  training: training.trim() || 'Boas Práticas ANVISA',
+                  certifications: myVerif?.certifications ?? ['Manipulação Segura de Alimentos'],
+                  sanitaryDocStatus: 'pendente_demo',
+                  bankInfoMasked: myVerif?.bankInfoMasked ?? 'Chave Pix Demo',
+                  serviceAreaKm: myVerif?.serviceAreaKm ?? 20,
+                  termsAcceptedAt: myVerif?.termsAcceptedAt ?? new Date().toISOString(),
+                })
+              }
+            />
           </View>
 
           <Divider />

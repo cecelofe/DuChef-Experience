@@ -3,8 +3,14 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Button, Chip, CleanImage, Divider, StatusPill } from '@/src/components/ui/CleanPrimitives';
-import { matchChefsForRequest } from '@/src/services/aiEngine';
+import { Button, Chip, CleanImage, Divider, EmptyState, ErrorBanner, StatusPill } from '@/src/components/ui/CleanPrimitives';
+import {
+  compareCommercialProposals,
+  detectMissingBookingRequirements,
+  generateWeeklyMealPlanSuggestion,
+  matchChefsForRequest,
+  MatchedChefItem,
+} from '@/src/services/aiEngine';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
 
@@ -19,9 +25,11 @@ export default function FindChefScreen() {
   const params = useLocalSearchParams<{ q?: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { palette, chefs, experiences, userProfile } = useDuChef();
+  const { palette, chefs, experiences, bookings, proposals, userProfile, platformSettings } = useDuChef();
 
   const [mode, setMode] = useState<'natural' | 'guided'>('natural');
+  const [showCompare, setShowCompare] = useState(false);
+  const [showWeeklyPlanner, setShowWeeklyPlanner] = useState(false);
   const [queryText, setQueryText] = useState(
     params.q || 'Quero um churrasqueiro para 15 pessoas no domingo.'
   );
@@ -29,13 +37,21 @@ export default function FindChefScreen() {
   // Guided mode controls
   const [guidedCategory, setGuidedCategory] = useState('churrasqueiro');
   const [guidedGuests, setGuidedGuests] = useState(15);
-  const [guidedBudget, setGuidedBudget] = useState(1800);
+  const [guidedBudget, setGuidedBudget] = useState(2800);
+  const [guidedDatePref, setGuidedDatePref] = useState('Domingo');
+  const [guidedTimeSlot, setGuidedTimeSlot] = useState('20:00');
   const [guidedRestrictions, setGuidedRestrictions] = useState<string[]>([]);
 
   const result = useMemo(() => {
     if (mode === 'natural') {
       return matchChefsForRequest(
-        { query: queryText, city: userProfile.city },
+        {
+          query: queryText,
+          city: userProfile.city,
+          bookings,
+          commissionPercent: platformSettings.commissionPercent,
+          clientServiceFeePercent: platformSettings.clientServiceFeePercent,
+        },
         chefs,
         experiences
       );
@@ -46,8 +62,12 @@ export default function FindChefScreen() {
         specialtyCategory: guidedCategory,
         guests: guidedGuests,
         budget: guidedBudget,
-        datePreference: 'Domingo',
+        datePreference: guidedDatePref,
+        timeSlot: guidedTimeSlot,
         restrictions: guidedRestrictions,
+        bookings,
+        commissionPercent: platformSettings.commissionPercent,
+        clientServiceFeePercent: platformSettings.clientServiceFeePercent,
       },
       chefs,
       experiences
@@ -58,9 +78,14 @@ export default function FindChefScreen() {
     userProfile.city,
     chefs,
     experiences,
+    bookings,
+    platformSettings.commissionPercent,
+    platformSettings.clientServiceFeePercent,
     guidedCategory,
     guidedGuests,
     guidedBudget,
+    guidedDatePref,
+    guidedTimeSlot,
     guidedRestrictions,
   ]);
 
@@ -198,9 +223,9 @@ export default function FindChefScreen() {
                 ))}
               </View>
 
-              <Text style={[styles.qLabel, { color: palette.text }]}>3. Orçamento aproximado</Text>
+              <Text style={[styles.qLabel, { color: palette.text }]}>3. Orçamento máximo</Text>
               <View style={styles.wrapRow}>
-                {[600, 900, 1500, 2200, 3500].map((b) => (
+                {[800, 1500, 2200, 2800, 4000].map((b) => (
                   <Chip
                     key={b}
                     label={formatBRL(b)}
@@ -210,7 +235,27 @@ export default function FindChefScreen() {
                 ))}
               </View>
 
-              <Text style={[styles.qLabel, { color: palette.text }]}>4. Alguma restrição alimentar?</Text>
+              <Text style={[styles.qLabel, { color: palette.text }]}>4. Quando prefere?</Text>
+              <View style={styles.wrapRow}>
+                {['Amanhã', 'Sexta-feira', 'Sábado', 'Domingo'].map((d) => (
+                  <Chip
+                    key={d}
+                    label={d}
+                    selected={guidedDatePref === d}
+                    onPress={() => setGuidedDatePref(d)}
+                  />
+                ))}
+                {['13:00', '20:00', '20:30'].map((t) => (
+                  <Chip
+                    key={t}
+                    label={t}
+                    selected={guidedTimeSlot === t}
+                    onPress={() => setGuidedTimeSlot(t)}
+                  />
+                ))}
+              </View>
+
+              <Text style={[styles.qLabel, { color: palette.text }]}>5. Alguma restrição alimentar?</Text>
               <View style={styles.wrapRow}>
                 {['Sem Glúten', 'Sem Lactose', 'Vegetariano', 'Vegano'].map((r) => (
                   <Chip
@@ -234,73 +279,255 @@ export default function FindChefScreen() {
 
           <Divider />
 
-          {/* Visual Matches */}
-          <Text style={[styles.sectionHead, { color: palette.text }]}>
-            Profissionais mais compatíveis ({result.matches.length})
-          </Text>
+          {result.emptyReason ? (
+            <ErrorBanner
+              title={result.hasNoCompatibleChefs ? 'Nenhum profissional compatível' : 'Sem correspondência exata'}
+              message={result.emptyReason}
+              tone={result.hasNoCompatibleChefs ? 'error' : 'warning'}
+            />
+          ) : null}
 
-          <View style={{ gap: 14 }}>
-            {result.matches.map((item) => (
-              <View
-                key={item.chef.id}
-                style={[
-                  styles.matchCard,
-                  { backgroundColor: palette.surface, borderColor: palette.border },
-                ]}
-              >
-                <View style={styles.matchTop}>
-                  <CleanImage uri={item.chef.avatar} style={styles.avatar} />
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.chefName, { color: palette.text }]} numberOfLines={1}>
-                        {item.chef.name}
+          {result.hasNoCompatibleChefs ? (
+            <EmptyState
+              icon="search-outline"
+              title="Nenhum chef disponível para estes critérios"
+              description="Tente ajustar cidade, número de convidados ou orçamento para ver opções próximas."
+            />
+          ) : null}
+
+          {result.exactMatches.length > 0 ? (
+            <View style={{ gap: 12 }}>
+              <Text style={[styles.sectionHead, { color: palette.text }]}>
+                Correspondências exatas ({result.exactMatches.length})
+              </Text>
+              {result.exactMatches.map((item: MatchedChefItem) => (
+                <View
+                  key={item.chef.id}
+                  style={[
+                    styles.matchCard,
+                    { backgroundColor: palette.surface, borderColor: palette.primary },
+                  ]}
+                >
+                  <View style={styles.matchTop}>
+                    <CleanImage uri={item.chef.avatar} style={styles.avatar} label={item.chef.name} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.chefName, { color: palette.text }]} numberOfLines={1}>
+                          {item.chef.name}
+                        </Text>
+                        <StatusPill label="Compatível" tone="success" />
+                      </View>
+                      <Text style={[styles.chefSpec, { color: palette.textSecondary }]} numberOfLines={1}>
+                        {item.chef.specialty}
                       </Text>
-                      <StatusPill label={`${item.matchScore}% compatível`} tone="primary" />
+                      <Text style={[styles.chefMeta, { color: palette.textMuted }]}>
+                        ★ {item.chef.rating.toFixed(2)} · {item.reason}
+                      </Text>
                     </View>
-                    <Text style={[styles.chefSpec, { color: palette.textSecondary }]} numberOfLines={1}>
-                      {item.chef.specialty}
+                  </View>
+
+                  <View style={[styles.menuPreview, { backgroundColor: palette.surfaceSecondary }]}>
+                    <Text style={[styles.menuName, { color: palette.text }]}>
+                      {item.chef.menus[0].title}
                     </Text>
-                    <Text style={[styles.chefMeta, { color: palette.textMuted }]}>
-                      ★ {item.chef.rating.toFixed(2)} · {item.reason}
+                    <Text style={[styles.menuPrice, { color: palette.primary }]}>
+                      Total checkout ({result.guests} pessoas): {formatBRL(item.estimatedGroupTotal)}
                     </Text>
                   </View>
-                </View>
 
-                <View style={[styles.menuPreview, { backgroundColor: palette.surfaceSecondary }]}>
-                  <Text style={[styles.menuName, { color: palette.text }]}>
-                    Sugestão: {item.chef.menus[0].title}
-                  </Text>
-                  <Text style={[styles.menuPrice, { color: palette.primary }]}>
-                    Total estimado para {result.guests} pessoas: {formatBRL(item.estimatedGroupTotal)}
-                  </Text>
+                  <View style={styles.btnRow}>
+                    <Button
+                      label="Ver perfil"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => router.push(`/chef/${item.chef.id}`)}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      label="Contratar agora"
+                      size="sm"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/booking/new',
+                          params: {
+                            chefId: item.chef.id,
+                            guests: String(result.guests),
+                            date: result.dateIso,
+                            time: result.timeSlot,
+                          },
+                        })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                  </View>
                 </View>
+              ))}
+            </View>
+          ) : null}
+
+          {result.alternativeSuggestions.length > 0 ? (
+            <View style={{ gap: 12 }}>
+              <Text style={[styles.sectionHead, { color: palette.text }]}>
+                Sugestões alternativas ({result.alternativeSuggestions.length})
+              </Text>
+              {result.alternativeSuggestions.map((item: MatchedChefItem) => (
+                <View
+                  key={item.chef.id}
+                  style={[
+                    styles.matchCard,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}
+                >
+                  <View style={styles.matchTop}>
+                    <CleanImage uri={item.chef.avatar} style={styles.avatar} label={item.chef.name} />
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={styles.rowBetween}>
+                        <Text style={[styles.chefName, { color: palette.text }]} numberOfLines={1}>
+                          {item.chef.name}
+                        </Text>
+                        <StatusPill
+                          label={item.withinBudget ? 'Alternativa' : 'Acima do orçamento'}
+                          tone={item.withinBudget ? 'info' : 'warning'}
+                        />
+                      </View>
+                      <Text style={[styles.chefSpec, { color: palette.textSecondary }]} numberOfLines={1}>
+                        {item.chef.specialty}
+                      </Text>
+                      <Text style={[styles.chefMeta, { color: palette.textMuted }]}>
+                        ★ {item.chef.rating.toFixed(2)} · {item.reason}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {item.mismatchReasons.length > 0 ? (
+                    <View style={styles.wrapRow}>
+                      {item.mismatchReasons.map((reason) => (
+                        <StatusPill key={reason} label={reason} tone="warning" />
+                      ))}
+                    </View>
+                  ) : null}
+
+                  <View style={[styles.menuPreview, { backgroundColor: palette.surfaceSecondary }]}>
+                    <Text style={[styles.menuName, { color: palette.text }]}>
+                      {item.chef.menus[0].title}
+                    </Text>
+                    <Text style={[styles.menuPrice, { color: item.withinBudget ? palette.primary : palette.danger }]}>
+                      Total checkout ({result.guests} pessoas): {formatBRL(item.estimatedGroupTotal)}
+                    </Text>
+                  </View>
+
+                  <View style={styles.btnRow}>
+                    <Button
+                      label="Ver perfil"
+                      variant="outline"
+                      size="sm"
+                      onPress={() => router.push(`/chef/${item.chef.id}`)}
+                      style={{ flex: 1 }}
+                    />
+                    <Button
+                      label={
+                        item.dietaryStatus === 'needs_confirmation'
+                          ? 'Consultar chef'
+                          : 'Contratar / Solicitar'
+                      }
+                      size="sm"
+                      onPress={() =>
+                        router.push({
+                          pathname: '/booking/new',
+                          params: {
+                            chefId: item.chef.id,
+                            guests: String(result.guests),
+                            date: result.dateIso,
+                            time: result.timeSlot,
+                          },
+                        })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                  </View>
+                </View>
+              ))}
+            </View>
+          ) : null}
+
+          <Divider />
+
+          {/* V3 AI Gastronomic Helpers (Transparent, Non-fabricating) */}
+          {(() => {
+            const missingReqs = detectMissingBookingRequirements(
+              mode === 'guided'
+                ? {
+                    city: userProfile.city,
+                    guests: guidedGuests,
+                    budget: guidedBudget,
+                    datePreference: guidedDatePref,
+                    timeSlot: guidedTimeSlot,
+                    restrictions: guidedRestrictions,
+                  }
+                : { city: userProfile.city, query: queryText }
+            );
+            const comparison = compareCommercialProposals(proposals);
+            const sampleChef = result.exactMatches[0]?.chef ?? result.alternativeSuggestions[0]?.chef ?? chefs[0];
+            const weeklyPlan = sampleChef
+              ? generateWeeklyMealPlanSuggestion(sampleChef, mode === 'guided' ? guidedGuests : result.guests, guidedRestrictions)
+              : null;
+
+            return (
+              <View style={{ gap: 12 }}>
+                {missingReqs.length > 0 && mode === 'natural' ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>Informações faltantes detectadas pela IA</Text>
+                    <Text style={[styles.chefMeta, { color: palette.textSecondary }]}>
+                      Para evitar suposições, informe no pedido: {missingReqs.join(' · ')}.
+                    </Text>
+                  </View>
+                ) : null}
 
                 <View style={styles.btnRow}>
                   <Button
-                    label="Ver perfil"
+                    label={showCompare ? 'Ocultar comparador' : `Comparar propostas (${comparison.items.length})`}
                     variant="outline"
                     size="sm"
-                    onPress={() => router.push(`/chef/${item.chef.id}`)}
+                    onPress={() => setShowCompare((v) => !v)}
                     style={{ flex: 1 }}
                   />
                   <Button
-                    label="Contratar agora"
+                    label={showWeeklyPlanner ? 'Ocultar plano semanal' : 'Planejador semanal (Demo)'}
+                    variant="outline"
                     size="sm"
-                    onPress={() =>
-                      router.push({
-                        pathname: '/booking/new',
-                        params: {
-                          chefId: item.chef.id,
-                          guests: String(result.guests),
-                        },
-                      })
-                    }
+                    onPress={() => setShowWeeklyPlanner((v) => !v)}
                     style={{ flex: 1 }}
                   />
                 </View>
+
+                {showCompare && comparison.items.length > 0 ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>Comparador transparente de propostas</Text>
+                    {comparison.items.map((p) => (
+                      <View key={p.code} style={styles.rowBetween}>
+                        <Text style={[styles.chefMeta, { color: palette.text, flex: 1 }]}>
+                          {p.code} · {p.menuTitle} ({p.guests}p) · {p.allergiesLabel}
+                        </Text>
+                        <Text style={[styles.menuPrice, { color: comparison.lowestTotalCode === p.code ? palette.success : palette.primary }]}>
+                          {formatBRL(p.totalPrice)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {showWeeklyPlanner && weeklyPlan ? (
+                  <View style={[styles.matchCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
+                    <Text style={[styles.chefName, { color: palette.text }]}>{weeklyPlan.title}</Text>
+                    {weeklyPlan.days.map((d) => (
+                      <Text key={d} style={[styles.chefMeta, { color: palette.textSecondary }]}>• {d}</Text>
+                    ))}
+                    <Text style={[styles.chefMeta, { color: palette.warning }]}>{weeklyPlan.dietaryNote}</Text>
+                  </View>
+                ) : null}
               </View>
-            ))}
-          </View>
+            );
+          })()}
         </View>
       </ScrollView>
     </View>
