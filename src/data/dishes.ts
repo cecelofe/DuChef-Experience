@@ -1,49 +1,54 @@
 import { Dish } from '@/src/types/duchef';
+import { CHEFS } from './chefs';
 import { FOOD_PHOTOS } from './photos';
 
-export const DISHES: Dish[] = [
-  { id: 'dish-01', chefId: 'chef-1', categoryId: 'gastronomia-italiana', name: 'Tagliolini ao Tartufo Nero', description: 'Massa fresca aberta à mão com manteiga de sálvia, lascas de trufa negra e Grana Padano 24 meses.', image: FOOD_PHOTOS.trufflePasta, course: 'Principal', priceEstimate: 92, prepTimeMin: 35, dietaryTags: ['Vegetariano'], signature: true },
-  { id: 'dish-02', chefId: 'chef-1', categoryId: 'gastronomia-italiana', name: 'Risoto Acquerello ao Barolo', description: 'Arroz italiano cozido lentamente em vinho Barolo com redução de vitela e queijo parmesão.', image: FOOD_PHOTOS.risotto, course: 'Principal', priceEstimate: 88, prepTimeMin: 40, dietaryTags: ['Sem Glúten'], signature: true },
-  { id: 'dish-03', chefId: 'chef-1', categoryId: 'gastronomia-italiana', name: 'Burrata com Tomates Confit', description: 'Burrata cremosa da Puglia, tomates cereja assados no azeite de ervas e pão sourdough tostado.', image: FOOD_PHOTOS.italianPasta, course: 'Entrada', priceEstimate: 58, prepTimeMin: 20, dietaryTags: ['Vegetariano'] },
-  { id: 'dish-04', chefId: 'chef-1', categoryId: 'confeitaria', name: 'Tiramisù Clássico do Chef', description: 'Camadas de savoiardi embebidos em espresso arábica, creme de mascarpone fresco e cacau belga.', image: FOOD_PHOTOS.chocolateDessert, course: 'Sobremesa', priceEstimate: 44, prepTimeMin: 25, dietaryTags: ['Vegetariano'] },
-  { id: 'dish-05', chefId: 'chef-2', categoryId: 'gastronomia-brasileira', name: 'Moqueca Contemporânea de Camarão Rosa', description: 'Camarões rosa salteados no leite de coco fresco, dendê suave, pimentões confit e farofa crocante.', image: FOOD_PHOTOS.seafoodMoqueca, course: 'Principal', priceEstimate: 98, prepTimeMin: 45, dietaryTags: ['Sem Glúten', 'Sem Lactose'], signature: true },
-  { id: 'dish-06', chefId: 'chef-2', categoryId: 'gastronomia-brasileira', name: 'Dadinho de Tapioca & Melado Picante', description: 'Queijo coalho artesanal com tapioca granulada crocante e geleia agridoce de pimenta dedo-de-moça.', image: FOOD_PHOTOS.charcuterie, course: 'Entrada', priceEstimate: 42, prepTimeMin: 25, dietaryTags: ['Sem Glúten', 'Vegetariano'] },
-  { id: 'dish-07', chefId: 'chef-2', categoryId: 'gastronomia-brasileira', name: 'Ceviche de Robalo com Caju', description: 'Robalo fresco marinado no limão cravo, fatias finas de caju, coentro e crocantes de mandioca.', image: FOOD_PHOTOS.ceviche, course: 'Entrada', priceEstimate: 64, prepTimeMin: 20, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-08', chefId: 'chef-2', categoryId: 'confeitaria', name: 'Mousse de Cacau da Bahia & Cupuaçu', description: 'Chocolate 70% de origem com creme ácido de cupuaçu e praliné de castanha-do-pará.', image: FOOD_PHOTOS.chocolateDessert, course: 'Sobremesa', priceEstimate: 46, prepTimeMin: 30, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-09', chefId: 'chef-3', categoryId: 'churrasqueiro', name: 'Picanha Maturada na Parrilla', description: 'Corte nobre selado na brasa de lenha frutífera, servido ao ponto com flor de sal e chimichurri.', image: FOOD_PHOTOS.churrascoPicanha, course: 'Assado', priceEstimate: 115, prepTimeMin: 40, dietaryTags: ['Sem Glúten', 'Sem Lactose'], signature: true },
-  { id: 'dish-10', chefId: 'chef-3', categoryId: 'churrasqueiro', name: 'Prime Rib Wagyu na Brasa', description: 'Corte marmorizado grau 8+ finalizado na manteiga de ervas com alho assado inteiro.', image: FOOD_PHOTOS.steakFire, course: 'Assado', priceEstimate: 195, prepTimeMin: 45, dietaryTags: ['Sem Glúten'], signature: true },
-  { id: 'dish-11', chefId: 'chef-3', categoryId: 'churrasqueiro', name: 'Costela Bovina 8h no Pit Smoker', description: 'Defumada lentamente em madeira de macieira, desmanchando ao toque do garfo.', image: FOOD_PHOTOS.bbqRibs, course: 'Assado', priceEstimate: 110, prepTimeMin: 480, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-12', chefId: 'chef-3', categoryId: 'churrasqueiro', name: 'Provoleta Tostada na Chapa de Ferro', description: 'Queijo provolone argentino derretido com orégano fresco, tomate assado e azeite extra virgem.', image: FOOD_PHOTOS.charcuterie, course: 'Entrada', priceEstimate: 48, prepTimeMin: 15, dietaryTags: ['Sem Glúten', 'Vegetariano'] },
-  { id: 'dish-13', chefId: 'chef-4', categoryId: 'gastronomia-japonesa', name: 'Seleção Omakase 12 Peças', description: 'Niguiris de atum bluefin, olhete, vieira e carapau preparados individualmente na temperatura do corpo.', image: FOOD_PHOTOS.sushiOmakase, course: 'Degustação', priceEstimate: 180, prepTimeMin: 45, dietaryTags: ['Sem Lactose'], signature: true },
-  { id: 'dish-14', chefId: 'chef-4', categoryId: 'gastronomia-japonesa', name: 'Sashimi Especial de Peixes Maturados', description: 'Cortes precisos de robalo, pargo e atum gordo com wasabi fresco ralado na hora.', image: FOOD_PHOTOS.sashimiPlatter, course: 'Entrada', priceEstimate: 135, prepTimeMin: 25, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-15', chefId: 'chef-4', categoryId: 'gastronomia-japonesa', name: 'Vieira Maçaricada com Yuzu e Trufa', description: 'Vieira canadense selada no maçarico com toque de yuzu kosho e flor de sal negra.', image: FOOD_PHOTOS.oystersSeafood, course: 'Entrada', priceEstimate: 78, prepTimeMin: 15, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-16', chefId: 'chef-5', categoryId: 'gastronomia-francesa', name: 'Magret de Pato ao Molho de Frutas Vermelhas', description: 'Peito de pato com pele crocante, ponto rosado perfeito e batatas sarladaises.', image: FOOD_PHOTOS.duckConfit, course: 'Principal', priceEstimate: 128, prepTimeMin: 40, dietaryTags: ['Sem Glúten'], signature: true },
-  { id: 'dish-17', chefId: 'chef-5', categoryId: 'gastronomia-francesa', name: 'Vieiras na Manteiga de Limão Siciliano', description: 'Vieiras douradas sobre purê sedoso de couve-flor e emulsão de champagne.', image: FOOD_PHOTOS.frenchFineDining, course: 'Entrada', priceEstimate: 94, prepTimeMin: 25, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-18', chefId: 'chef-5', categoryId: 'jantar-romantico', name: 'Crème Brûlée de Fava de Baunilha', description: 'Creme clássico de baunilha de Madagascar com crosta fina de açúcar caramelizado na hora.', image: FOOD_PHOTOS.pastryCake, course: 'Sobremesa', priceEstimate: 45, prepTimeMin: 35, dietaryTags: ['Sem Glúten', 'Vegetariano'] },
-  { id: 'dish-19', chefId: 'chef-6', categoryId: 'confeitaria', name: 'Entremet de Framboesa & Pistache', description: 'Mousse leve de pistache iraniano, inserto ácido de framboesa e glaçagem espelhada.', image: FOOD_PHOTOS.pastryCake, course: 'Sobremesa', priceEstimate: 54, prepTimeMin: 60, dietaryTags: ['Vegetariano'], signature: true },
-  { id: 'dish-20', chefId: 'chef-6', categoryId: 'confeitaria', name: 'Caixa Atelier de Macarons', description: 'Macarons franceses de pistache, caramelo salgado, frutas vermelhas e champagne.', image: FOOD_PHOTOS.macarons, course: 'Sobremesa', priceEstimate: 62, prepTimeMin: 50, dietaryTags: ['Sem Glúten', 'Vegetariano'] },
-  { id: 'dish-21', chefId: 'chef-6', categoryId: 'confeitaria', name: 'Ovos Beneditinos com Salmão Gravlax', description: 'Brioche amanteigado, salmão curado em endro, ovo poché perfeito e molho hollandaise.', image: FOOD_PHOTOS.brunchTable, course: 'Principal', priceEstimate: 58, prepTimeMin: 25, dietaryTags: [] },
-  { id: 'dish-22', chefId: 'chef-7', categoryId: 'alimentacao-saudavel', name: 'Salmão em Crosta de Pistache & Aspargos', description: 'Salmão assado em baixa temperatura com ervas frescas, aspargos e purê leve de couve-flor.', image: FOOD_PHOTOS.salmonHealthy, course: 'Saudável', priceEstimate: 72, prepTimeMin: 30, dietaryTags: ['Low Carb', 'Sem Glúten', 'Sem Lactose'], signature: true },
-  { id: 'dish-23', chefId: 'chef-7', categoryId: 'alimentacao-saudavel', name: 'Bowl Mediterrâneo de Quinoa & Tahine', description: 'Quinoa tricolor, abacate, grão-de-bico crocante, folhas orgânicas e molho cítrico de tahine.', image: FOOD_PHOTOS.healthyBowl, course: 'Saudável', priceEstimate: 48, prepTimeMin: 20, dietaryTags: ['Vegano', 'Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-24', chefId: 'chef-7', categoryId: 'marmitas-personalizadas', name: 'Kit 7 Marmitas Low Carb Gourmet', description: 'Refeições equilibradas com proteínas nobres, legumes tostados e rótulos nutricionais.', image: FOOD_PHOTOS.mealPrep, course: 'Saudável', priceEstimate: 240, prepTimeMin: 120, dietaryTags: ['Low Carb', 'Sem Glúten'] },
-  { id: 'dish-25', chefId: 'chef-8', categoryId: 'cozinheiro-residencial', name: 'Picadinho Clássico de Filé Mignon', description: 'Cortado na ponta da faca com molho escuro reduzido, farofa de banana e ovo poché.', image: FOOD_PHOTOS.brazilianFeijoada, course: 'Principal', priceEstimate: 66, prepTimeMin: 40, dietaryTags: ['Sem Lactose'] },
-  { id: 'dish-26', chefId: 'chef-8', categoryId: 'gastronomia-brasileira', name: 'Feijoada Gourmet Completa', description: 'Cortes selecionados e magros, couve fininha no alho, laranja bahia, torresmo e bisteca.', image: FOOD_PHOTOS.brazilianFeijoada, course: 'Principal', priceEstimate: 74, prepTimeMin: 180, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-27', chefId: 'chef-9', categoryId: 'gastronomia-italiana', name: 'Gnocchi Dourado ao Ragù de Ossobuco', description: 'Nhoque leve de batata asterix selado na manteiga com ragù cozido por 8 horas.', image: FOOD_PHOTOS.gnocchi, course: 'Principal', priceEstimate: 79, prepTimeMin: 40, dietaryTags: [], signature: true },
-  { id: 'dish-28', chefId: 'chef-9', categoryId: 'gastronomia-italiana', name: 'Focaccia de Alecrim & Flor de Sal', description: 'Fermentação lenta de 36 horas, azeite extra virgem italiano e alecrim fresco.', image: FOOD_PHOTOS.artisanBread, course: 'Entrada', priceEstimate: 36, prepTimeMin: 30, dietaryTags: ['Vegano', 'Sem Lactose'] },
-  { id: 'dish-29', chefId: 'chef-10', categoryId: 'chef-eventos', name: 'Medalhão de Filé ao Poivre Vert', description: 'Filé mignon alto ao molho clássico de pimenta verde com mil-folhas de batata trufado.', image: FOOD_PHOTOS.tastingCourse, course: 'Principal', priceEstimate: 108, prepTimeMin: 35, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-30', chefId: 'chef-10', categoryId: 'chef-eventos', name: 'Ilha Mediterrânea de Queijos & Charcutaria', description: 'Mesa curada com queijos artesanais brasileiros e europeus, figos, mel trufado e pães.', image: FOOD_PHOTOS.charcuterie, course: 'Entrada', priceEstimate: 85, prepTimeMin: 45, dietaryTags: [] },
-  { id: 'dish-31', chefId: 'chef-11', categoryId: 'experiencias-gastronomicas', name: 'Polvo Grelhado à Galega', description: 'Tentáculos macios selados no azeite, páprica defumada de La Vera e batatas ao murro.', image: FOOD_PHOTOS.oystersSeafood, course: 'Principal', priceEstimate: 112, prepTimeMin: 45, dietaryTags: ['Sem Glúten', 'Sem Lactose'], signature: true },
-  { id: 'dish-32', chefId: 'chef-11', categoryId: 'experiencias-gastronomicas', name: 'Paella de Frutos do Mar na Paellera', description: 'Arroz bomba com açafrão espanhol, camarões, lulas, mexilhões e socarrat perfeito.', image: FOOD_PHOTOS.seafoodMoqueca, course: 'Principal', priceEstimate: 96, prepTimeMin: 50, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-33', chefId: 'chef-12', categoryId: 'churrasqueiro', name: 'Denver Steak & Farofa de Manteiga de Garrafa', description: 'Corte macio e suculento fatiado na tábua com vinagrete de manga e farofa crocante.', image: FOOD_PHOTOS.steakFire, course: 'Assado', priceEstimate: 88, prepTimeMin: 30, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-34', chefId: 'chef-12', categoryId: 'churrasqueiro', name: 'Short Rib na Brasa com Legumes Tostados', description: 'Servido no osso com abobrinha, pimentões e cebola roxa caramelizada no fogo.', image: FOOD_PHOTOS.churrascoPicanha, course: 'Assado', priceEstimate: 94, prepTimeMin: 35, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-35', chefId: 'chef-13', categoryId: 'gastronomia-japonesa', name: 'Tonkotsu Ramen Artesanal 18h', description: 'Caldo rico e cremoso, macarrão alcalino fresco, chashu maçaricado e ovo ajitama.', image: FOOD_PHOTOS.ramenBowl, course: 'Principal', priceEstimate: 68, prepTimeMin: 35, dietaryTags: ['Sem Lactose'], signature: true },
-  { id: 'dish-36', chefId: 'chef-13', categoryId: 'gastronomia-japonesa', name: 'Guioza Artesanal Selado na Chapa', description: 'Massa fina fechada à mão, recheio suculento de copa lombo e gengibre com molho ponzu.', image: FOOD_PHOTOS.sushiOmakase, course: 'Entrada', priceEstimate: 46, prepTimeMin: 25, dietaryTags: ['Sem Lactose'] },
-  { id: 'dish-37', chefId: 'chef-14', categoryId: 'gastronomia-brasileira', name: 'Lagosta na Manteiga de Garrafa', description: 'Cauda de lagosta grelhada com purê sedoso de banana da terra e farofinha de castanha.', image: FOOD_PHOTOS.oystersSeafood, course: 'Principal', priceEstimate: 148, prepTimeMin: 30, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-38', chefId: 'chef-15', categoryId: 'alimentacao-saudavel', name: 'Risoto Botânico de Cogumelos Selvagens', description: 'Cogumelos eryngui, shimeji e porcini com creme de castanha de caju e azeite trufado.', image: FOOD_PHOTOS.risotto, course: 'Saudável', priceEstimate: 74, prepTimeMin: 35, dietaryTags: ['Vegano', 'Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-39', chefId: 'chef-16', categoryId: 'gastronomia-francesa', name: 'Boeuf Bourguignon Clássico com Aligot', description: 'Carne braseada por 6 horas em vinho tinto da Borgonha, cebolas pérola e purê com queijo.', image: FOOD_PHOTOS.duckConfit, course: 'Principal', priceEstimate: 102, prepTimeMin: 60, dietaryTags: ['Sem Glúten'] },
-  { id: 'dish-40', chefId: 'chef-17', categoryId: 'marmitas-personalizadas', name: 'Pacote Família 16 Refeições da Semana', description: 'Menu variado com proteínas leves, vegetais frescos e pratos práticos prontos para aquecer.', image: FOOD_PHOTOS.mealPrep, course: 'Saudável', priceEstimate: 310, prepTimeMin: 180, dietaryTags: ['Personalizável'] },
-  { id: 'dish-41', chefId: 'chef-18', categoryId: 'experiencias-gastronomicas', name: 'Tiradito Nikkei com Maracujá', description: 'Lâminas finas de peixe branco, leite de tigre de maracujá, pimenta ají amarillo e crocantes.', image: FOOD_PHOTOS.ceviche, course: 'Entrada', priceEstimate: 69, prepTimeMin: 20, dietaryTags: ['Sem Glúten', 'Sem Lactose'] },
-  { id: 'dish-42', chefId: 'chef-19', categoryId: 'confeitaria', name: 'Esfera de Chocolate 70% & Caramelo Salgado', description: 'Servida à mesa com calda morna que revela mousse de avelã e crocante de feuilletine.', image: FOOD_PHOTOS.chocolateDessert, course: 'Sobremesa', priceEstimate: 56, prepTimeMin: 30, dietaryTags: ['Vegetariano'] },
-  { id: 'dish-43', chefId: 'chef-20', categoryId: 'gastronomia-italiana', name: 'Pizza Napolitana Tartufata 48h', description: 'Massa aerada assada a 450°C, fior di latte, cogumelos salteados e creme de trufas.', image: FOOD_PHOTOS.artisanBread, course: 'Principal', priceEstimate: 64, prepTimeMin: 15, dietaryTags: ['Vegetariano'] },
-  { id: 'dish-44', chefId: 'chef-5', categoryId: 'jantar-romantico', name: 'Menu Degustação Romântico à Luz de Velas', description: 'Percurso completo em 4 tempos pensado para comemorações íntimas e pedidos especiais.', image: FOOD_PHOTOS.romanticDinner, course: 'Degustação', priceEstimate: 185, prepTimeMin: 90, dietaryTags: ['Sem Nozes'] },
-];
+const PHOTO_BY_CAT: Record<string, string[]> = {
+  'gastronomia-italiana': [FOOD_PHOTOS.trufflePasta, FOOD_PHOTOS.risotto, FOOD_PHOTOS.gnocchi],
+  churrasqueiro: [FOOD_PHOTOS.churrascoPicanha, FOOD_PHOTOS.steakFire, FOOD_PHOTOS.bbqRibs],
+  'gastronomia-japonesa': [FOOD_PHOTOS.sushiOmakase, FOOD_PHOTOS.sashimiPlatter, FOOD_PHOTOS.ramenBowl],
+  'gastronomia-brasileira': [FOOD_PHOTOS.seafoodMoqueca, FOOD_PHOTOS.brazilianFeijoada, FOOD_PHOTOS.ceviche],
+  'gastronomia-francesa': [FOOD_PHOTOS.frenchFineDining, FOOD_PHOTOS.duckConfit, FOOD_PHOTOS.tastingCourse],
+  'jantar-romantico': [FOOD_PHOTOS.romanticDinner, FOOD_PHOTOS.winePairing, FOOD_PHOTOS.chocolateDessert],
+  confeitaria: [FOOD_PHOTOS.pastryCake, FOOD_PHOTOS.chocolateDessert, FOOD_PHOTOS.macarons],
+  'refeicoes-da-semana': [FOOD_PHOTOS.mealPrep, FOOD_PHOTOS.healthyBowl, FOOD_PHOTOS.salmonHealthy],
+  'alimentacao-saudavel': [FOOD_PHOTOS.healthyBowl, FOOD_PHOTOS.salmonHealthy, FOOD_PHOTOS.mealPrep],
+  'plant-based': [FOOD_PHOTOS.healthyBowl, FOOD_PHOTOS.risotto, FOOD_PHOTOS.artisanBread],
+  'festas-e-eventos': [FOOD_PHOTOS.eventBanquet, FOOD_PHOTOS.charcuterie, FOOD_PHOTOS.artisanBread],
+  'frutos-do-mar': [FOOD_PHOTOS.oystersSeafood, FOOD_PHOTOS.ceviche, FOOD_PHOTOS.seafoodMoqueca],
+  'chef-em-casa': [FOOD_PHOTOS.tastingCourse, FOOD_PHOTOS.frenchFineDining, FOOD_PHOTOS.italianPasta],
+  'outros-servicos': [FOOD_PHOTOS.brunchTable, FOOD_PHOTOS.winePairing, FOOD_PHOTOS.charcuterie],
+  'cozinha-afetiva': [FOOD_PHOTOS.kitchenCooking, FOOD_PHOTOS.brazilianFeijoada, FOOD_PHOTOS.brunchTable],
+};
+
+// 60+ realistic dishes linked to the 30 chefs & 15 categories
+export const DISHES: Dish[] = CHEFS.flatMap((chef, idx) => {
+  const cat = chef.categories[0] ?? 'chef-em-casa';
+  const imgs = PHOTO_BY_CAT[cat] ?? [chef.coverImage, FOOD_PHOTOS.tastingCourse];
+  const m1 = chef.menus[0];
+  return [
+    {
+      id: `dish-${idx * 2 + 1}`,
+      chefId: chef.id,
+      categoryId: cat,
+      name: m1.courses[1] ?? `${chef.specialty} — Principal`,
+      description: `Preparado na hora por ${chef.name} com ingredientes frescos selecionados.`,
+      image: imgs[0 % imgs.length],
+      course: cat === 'churrasqueiro' ? 'Assado' : cat === 'alimentacao-saudavel' ? 'Saudável' : 'Principal',
+      priceEstimate: Math.round(chef.startingPrice * 0.72),
+      prepTimeMin: 35,
+      dietaryTags: m1.dietaryTags,
+    },
+    {
+      id: `dish-${idx * 2 + 2}`,
+      chefId: chef.id,
+      categoryId: chef.categories[1] ?? cat,
+      name: m1.courses[0] ?? `${chef.specialty} — Entrada`,
+      description: `Entrada autoral que abre o menu "${m1.title}" de ${chef.name}.`,
+      image: imgs[1 % imgs.length],
+      course: cat === 'confeitaria' ? 'Sobremesa' : 'Entrada',
+      priceEstimate: Math.round(chef.startingPrice * 0.45),
+      prepTimeMin: 20,
+      dietaryTags: ['Adaptável'],
+    },
+  ];
+});

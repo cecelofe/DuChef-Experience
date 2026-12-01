@@ -12,50 +12,73 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { BrandLogo } from '@/src/components/ui/BrandLogo';
+import { BrandMark } from '@/src/components/ui/BrandMark';
 import {
+  Button,
   Chip,
-  DuBadge,
-  DuButton,
-  DuCard,
-  MetricBarChart,
-  SectionHeader,
-  SmartImage,
-} from '@/src/components/ui/Primitives';
-import { MONTHLY_ADMIN_GROWTH } from '@/src/data/seed';
+  CleanImage,
+  Divider,
+  StatusPill,
+} from '@/src/components/ui/CleanPrimitives';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
-type AdminSection =
+type AdminModule =
   | 'overview'
   | 'clients'
   | 'chefs'
+  | 'verification'
   | 'bookings'
   | 'finance'
+  | 'commissions'
+  | 'payouts'
   | 'coupons'
   | 'categories'
   | 'reviews'
-  | 'safety'
+  | 'support'
+  | 'reports'
+  | 'disputes'
   | 'settings';
 
-const NAV_ITEMS: { id: AdminSection; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { id: 'overview', label: 'Dashboard Geral', icon: 'stats-chart-outline' },
-  { id: 'chefs', label: 'Profissionais & Aprovação', icon: 'shield-checkmark-outline' },
+const BOOKING_LABEL: Record<string, string> = {
+  solicitado: 'Solicitado',
+  confirmado: 'Confirmado',
+  preparo: 'Em preparo',
+  a_caminho: 'A caminho',
+  em_andamento: 'Em andamento',
+  concluido: 'Concluído',
+  cancelado: 'Cancelado',
+};
+
+const APPROVAL_LABEL: Record<string, string> = {
+  approved: 'Aprovado',
+  pending: 'Pendente',
+  suspended: 'Suspenso',
+};
+
+const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { id: 'overview', label: 'Visão geral', icon: 'grid-outline' },
   { id: 'clients', label: 'Clientes', icon: 'people-outline' },
-  { id: 'bookings', label: 'Contratações', icon: 'calendar-outline' },
-  { id: 'finance', label: 'Financeiro & Comissões', icon: 'cash-outline' },
+  { id: 'chefs', label: 'Profissionais', icon: 'restaurant-outline' },
+  { id: 'verification', label: 'Verificação', icon: 'shield-checkmark-outline' },
+  { id: 'bookings', label: 'Reservas', icon: 'calendar-outline' },
+  { id: 'finance', label: 'Financeiro', icon: 'stats-chart-outline' },
+  { id: 'commissions', label: 'Comissões', icon: 'pie-chart-outline' },
+  { id: 'payouts', label: 'Repasses demo', icon: 'cash-outline' },
   { id: 'coupons', label: 'Cupons', icon: 'pricetag-outline' },
-  { id: 'categories', label: 'Categorias', icon: 'grid-outline' },
+  { id: 'categories', label: 'Categorias', icon: 'list-outline' },
   { id: 'reviews', label: 'Avaliações', icon: 'star-outline' },
-  { id: 'safety', label: 'Denúncias & Disputas', icon: 'alert-circle-outline' },
+  { id: 'support', label: 'Suporte', icon: 'help-buoy-outline' },
+  { id: 'reports', label: 'Denúncias', icon: 'flag-outline' },
+  { id: 'disputes', label: 'Disputas', icon: 'alert-circle-outline' },
   { id: 'settings', label: 'Configurações', icon: 'settings-outline' },
 ];
 
-export default function AdminDashboardScreen() {
+export default function AdminSaaSScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const isDesktop = width >= 920;
+  const isDesktop = width >= 960;
 
   const {
     palette,
@@ -67,121 +90,111 @@ export default function AdminDashboardScreen() {
     bookings,
     coupons,
     adminClients,
+    payouts,
+    supportTickets,
     reports,
     disputes,
     platformSettings,
     setChefApproval,
+    markPayoutPaid,
     toggleCategoryActive,
     toggleCouponActive,
     addCoupon,
     toggleReviewVisibility,
+    updateSupportTicketStatus,
     updateReportStatus,
     updateDisputeStatus,
-    updatePlatformSettings,
     updateBookingStatus,
-    setRole,
+    updatePlatformSettings,
     resetDemoData,
   } = useDuChef();
 
-  const [section, setSection] = useState<AdminSection>('overview');
-  const [clientSearch, setClientSearch] = useState('');
+  const [mod, setMod] = useState<AdminModule>('overview');
+  const [search, setSearch] = useState('');
   const [newCouponCode, setNewCouponCode] = useState('');
   const [newCouponVal, setNewCouponVal] = useState('15');
-  const [newCouponType, setNewCouponType] = useState<'percent' | 'fixed'>('percent');
-  const [commissionInput, setCommissionInput] = useState(String(platformSettings.commissionPercent));
+  const [commInput, setCommInput] = useState(String(platformSettings.commissionPercent));
 
   const pendingChefs = useMemo(
     () => chefs.filter((c) => c.approvalStatus === 'pending'),
     [chefs]
   );
-  const totalGMV = useMemo(
-    () => bookings.reduce((acc, b) => acc + b.totalPrice, 0) + 382400,
+  const gmvTotal = useMemo(
+    () => bookings.reduce((acc, b) => acc + b.totalPrice, 0) + 324000,
     [bookings]
   );
-  const totalCommissions = Math.round((totalGMV * platformSettings.commissionPercent) / 100);
-  const openSafetyCount =
-    reports.filter((r) => r.status !== 'resolvido').length +
-    disputes.filter((d) => d.status !== 'resolvida').length;
+  const commissionsTotal = Math.round((gmvTotal * platformSettings.commissionPercent) / 100);
+  const payoutsPendingTotal = payouts
+    .filter((p) => p.status === 'pendente')
+    .reduce((acc, p) => acc + p.netAmount, 0);
 
-  const filteredClients = useMemo(() => {
-    const q = clientSearch.trim().toLowerCase();
-    if (!q) return adminClients;
-    return adminClients.filter((c) =>
-      `${c.name} ${c.email} ${c.city}`.toLowerCase().includes(q)
-    );
-  }, [adminClients, clientSearch]);
-
-  const handleCreateCoupon = () => {
-    if (!newCouponCode.trim()) return;
-    addCoupon({
-      code: newCouponCode.trim().toUpperCase(),
-      description: `Cupom demonstrativo criado no Admin (${newCouponType === 'percent' ? `${newCouponVal}%` : `R$ ${newCouponVal}`})`,
-      discountType: newCouponType,
-      value: Math.max(5, parseInt(newCouponVal, 10) || 10),
-      minOrder: 300,
-      active: true,
-    });
-    setNewCouponCode('');
-  };
+  const q = search.trim().toLowerCase();
 
   return (
-    <View style={[styles.root, { backgroundColor: palette.background }]}>
-      <View style={[styles.layout, isDesktop && styles.layoutDesktop]}>
-        {/* Desktop Sidebar */}
+    <View style={[styles.root, { backgroundColor: palette.surfaceSecondary }]}>
+      <View style={[styles.shell, isDesktop && styles.shellDesktop]}>
+        {/* Clean Light SaaS Sidebar */}
         {isDesktop ? (
-          <View style={[styles.sidebar, { paddingTop: Math.max(insets.top + 16, 22) }]}>
-            <View style={{ paddingHorizontal: 18, marginBottom: 18 }}>
-              <BrandLogo size="sm" light />
-              <Text style={styles.sidebarTag}>PAINEL ADMINISTRATIVO · DEMO</Text>
+          <View
+            style={[
+              styles.sidebar,
+              {
+                backgroundColor: palette.surface,
+                borderRightColor: palette.border,
+                paddingTop: Math.max(insets.top + 16, 20),
+              },
+            ]}
+          >
+            <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+              <BrandMark size="sm" />
+              <Text style={[styles.saasTag, { color: palette.textMuted }]}>ADMIN SAAS · DEMO</Text>
             </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 4, paddingHorizontal: 10 }}>
-              {NAV_ITEMS.map((item) => {
-                const active = section === item.id;
-                const badgeCount =
-                  item.id === 'chefs'
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, gap: 2 }}>
+              {MODULES.map((m) => {
+                const active = mod === m.id;
+                const badge =
+                  m.id === 'verification'
                     ? pendingChefs.length
-                    : item.id === 'safety'
-                      ? openSafetyCount
+                    : m.id === 'support'
+                      ? supportTickets.filter((t) => t.status === 'aberto').length
                       : 0;
                 return (
                   <Pressable
-                    key={item.id}
-                    onPress={() => setSection(item.id)}
+                    key={m.id}
+                    onPress={() => {
+                      setMod(m.id);
+                      setSearch('');
+                    }}
                     style={[
-                      styles.sideNavItem,
-                      active && { backgroundColor: 'rgba(201,166,107,0.18)', borderColor: '#C9A66B' },
+                      styles.sideItem,
+                      active && { backgroundColor: palette.primarySoft },
                     ]}
                   >
                     <Ionicons
-                      name={item.icon}
-                      size={18}
-                      color={active ? '#C9A66B' : 'rgba(250,248,244,0.72)'}
+                      name={m.icon}
+                      size={17}
+                      color={active ? palette.primary : palette.textSecondary}
                     />
                     <Text
                       style={[
-                        styles.sideNavTxt,
-                        { color: active ? '#FAF8F4' : 'rgba(250,248,244,0.75)' },
+                        styles.sideTxt,
+                        { color: active ? palette.primary : palette.text },
                       ]}
                       numberOfLines={1}
                     >
-                      {item.label}
+                      {m.label}
                     </Text>
-                    {badgeCount > 0 ? (
-                      <View style={styles.sideBadge}>
-                        <Text style={styles.sideBadgeTxt}>{badgeCount}</Text>
-                      </View>
-                    ) : null}
+                    {badge > 0 ? <StatusPill label={String(badge)} tone="warning" /> : null}
                   </Pressable>
                 );
               })}
             </ScrollView>
-
-            <View style={styles.sidebarFooter}>
-              <DuButton
-                label="Voltar ao Demo Hub"
-                variant="gold"
+            <View style={{ padding: 14 }}>
+              <Button
+                label="Voltar ao Demo"
+                variant="outline"
                 size="sm"
-                icon="swap-horizontal"
+                icon="arrow-back"
                 onPress={() => router.push('/')}
                 fullWidth
               />
@@ -189,9 +202,8 @@ export default function AdminDashboardScreen() {
           </View>
         ) : null}
 
-        {/* Main Content Column */}
+        {/* Content Column */}
         <View style={{ flex: 1 }}>
-          {/* Top Bar */}
           <View
             style={[
               styles.topBar,
@@ -205,16 +217,16 @@ export default function AdminDashboardScreen() {
             <View style={styles.topRow}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.topTitle, { color: palette.text }]}>
-                  {NAV_ITEMS.find((i) => i.id === section)?.label}
+                  {MODULES.find((m) => m.id === mod)?.label}
                 </Text>
-                <Text style={[styles.topSub, { color: palette.textMuted }]}>
-                  DuChef Admin · Dados 100% fictícios em tempo real
+                <Text style={[styles.sub, { color: palette.textMuted }]}>
+                  Painel Administrativo DuChef · Dados demonstrativos
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Pressable
                   onPress={toggleTheme}
-                  style={[styles.iconCircle, { borderColor: palette.border }]}
+                  style={[styles.iconBtn, { borderColor: palette.border }]}
                 >
                   <Ionicons
                     name={themeMode === 'dark' ? 'sunny-outline' : 'moon-outline'}
@@ -223,164 +235,183 @@ export default function AdminDashboardScreen() {
                   />
                 </Pressable>
                 {!isDesktop ? (
-                  <DuButton label="Hub" size="sm" variant="gold" onPress={() => router.push('/')} />
+                  <Button label="Demo" size="sm" variant="outline" onPress={() => router.push('/')} />
                 ) : null}
               </View>
             </View>
 
-            {/* Mobile Horizontal Nav */}
             {!isDesktop ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={{ gap: 8, paddingTop: 10 }}
               >
-                {NAV_ITEMS.map((item) => (
+                {MODULES.map((m) => (
                   <Chip
-                    key={item.id}
-                    label={item.label}
-                    icon={item.icon}
-                    selected={section === item.id}
-                    onPress={() => setSection(item.id)}
+                    key={m.id}
+                    label={m.label}
+                    selected={mod === m.id}
+                    onPress={() => {
+                      setMod(m.id);
+                      setSearch('');
+                    }}
                   />
                 ))}
               </ScrollView>
             ) : null}
           </View>
 
-          <ScrollView
-            contentContainerStyle={styles.mainScroll}
-            showsVerticalScrollIndicator={false}
-          >
+          <ScrollView contentContainerStyle={styles.mainScroll} showsVerticalScrollIndicator={false}>
             <View style={styles.mainInner}>
-              {/* 1. OVERVIEW & GROWTH INDICATORS */}
-              {section === 'overview' ? (
+              {/* 1. VISÃO GERAL */}
+              {mod === 'overview' ? (
                 <View style={styles.gap16}>
-                  <View style={styles.kpiGrid}>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>GMV Acumulado (Demo)</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(totalGMV)}</Text>
-                      <DuBadge label="+24,6% MoM" tone="success" />
-                    </DuCard>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>
+                  <View style={styles.kpiRow}>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume total (GMV)</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal)}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>
                         Comissões ({platformSettings.commissionPercent}%)
                       </Text>
-                      <Text style={[styles.kpiVal, { color: palette.forest }]}>
-                        {formatBRL(totalCommissions)}
+                      <Text style={[styles.kpiVal, { color: palette.primary }]}>
+                        {formatBRL(commissionsTotal)}
                       </Text>
-                      <DuBadge label="Margem saudável" tone="gold" />
-                    </DuCard>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>Chefs Aprovados</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Profissionais ativos</Text>
                       <Text style={[styles.kpiVal, { color: palette.text }]}>
                         {chefs.filter((c) => c.approvalStatus === 'approved').length}/{chefs.length}
                       </Text>
-                      <DuBadge label={`${pendingChefs.length} pendentes`} tone="warning" />
-                    </DuCard>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>NPS & Satisfação</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>86 · 4.94★</Text>
-                      <DuBadge label={`${reviews.length} avaliações`} tone="info" />
-                    </DuCard>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Repasses pendentes</Text>
+                      <Text style={[styles.kpiVal, { color: palette.warning }]}>
+                        {formatBRL(payoutsPendingTotal)}
+                      </Text>
+                    </View>
                   </View>
 
-                  <DuCard style={styles.gap10}>
-                    <SectionHeader
-                      title="Indicadores de crescimento (GMV Mensal)"
-                      subtitle="Projeção demonstrativa dos últimos 6 meses"
-                    />
-                    <MetricBarChart
-                      data={MONTHLY_ADMIN_GROWTH.map((m, idx) => ({
-                        label: m.month,
-                        value: m.gmv,
-                        highlight: idx === MONTHLY_ADMIN_GROWTH.length - 1,
-                      }))}
-                      valueFormatter={(v) => `${Math.round(v / 1000)}k`}
-                    />
-                  </DuCard>
-
-                  <View style={styles.kpiGrid}>
-                    <DuCard style={[styles.kpiCard, { minWidth: 260 }]}>
-                      <Text style={[styles.secTitle, { color: palette.text }]}>Ações rápidas</Text>
-                      <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                        • {pendingChefs.length} perfis de chefs aguardando aprovação na curadoria.
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>Pendências prioritárias</Text>
+                    <Divider />
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.cellTxt, { color: palette.text }]}>
+                        {pendingChefs.length} profissionais aguardando verificação
                       </Text>
-                      <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                        • {openSafetyCount} ocorrências de denúncias/disputas abertas.
+                      <Button label="Revisar" size="sm" onPress={() => setMod('verification')} />
+                    </View>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.cellTxt, { color: palette.text }]}>
+                        {payouts.filter((p) => p.status === 'pendente').length} repasses demonstrativos pendentes
                       </Text>
-                      <View style={{ flexDirection: 'row', gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-                        <DuButton label="Revisar chefs" size="sm" onPress={() => setSection('chefs')} />
-                        <DuButton label="Abrir disputas" size="sm" variant="outline" onPress={() => setSection('safety')} />
-                      </View>
-                    </DuCard>
+                      <Button label="Ver repasses" size="sm" variant="outline" onPress={() => setMod('payouts')} />
+                    </View>
+                    <View style={styles.rowBetween}>
+                      <Text style={[styles.cellTxt, { color: palette.text }]}>
+                        {supportTickets.filter((t) => t.status === 'aberto').length} chamados de suporte abertos
+                      </Text>
+                      <Button label="Abrir suporte" size="sm" variant="outline" onPress={() => setMod('support')} />
+                    </View>
                   </View>
                 </View>
               ) : null}
 
-              {/* 2. CHEFS & APPROVAL QUEUE */}
-              {section === 'chefs' ? (
-                <View style={styles.gap14}>
-                  <SectionHeader
-                    title={`Fila de aprovação (${pendingChefs.length})`}
-                    subtitle="Aprove novos chefs para que apareçam imediatamente no aplicativo do cliente"
+              {/* 2. CLIENTES */}
+              {mod === 'clients' ? (
+                <View style={styles.gap12}>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Buscar cliente por nome, e-mail ou cidade..."
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.searchInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
                   />
-                  {pendingChefs.map((chef) => (
-                    <DuCard key={chef.id} style={{ gap: 10, borderColor: palette.champagne }}>
-                      <View style={styles.row}>
-                        <SmartImage uri={chef.avatar} style={styles.avatar} />
-                        <View style={{ flex: 1 }}>
-                          <DuBadge label="Pendente de aprovação" tone="warning" />
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>{chef.name}</Text>
-                          <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                            {chef.title} · {chef.neighborhood}, {chef.city}
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    {adminClients
+                      .filter((c) => !q || `${c.name} ${c.email} ${c.city}`.toLowerCase().includes(q))
+                      .map((cli) => (
+                        <View key={cli.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>{cli.name}</Text>
+                            <Text style={[styles.sub, { color: palette.textMuted }]}>
+                              {cli.email} · {cli.city} · {cli.bookingsCount} reservas
+                            </Text>
+                          </View>
+                          <Text style={[styles.cellTitle, { color: palette.primary }]}>
+                            {formatBRL(cli.totalSpent)}
                           </Text>
                         </View>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <DuButton
-                          label="Aprovar e Verificar"
-                          size="sm"
-                          icon="checkmark-circle"
-                          onPress={() => setChefApproval(chef.id, 'approved', true)}
-                        />
-                        <DuButton
-                          label="Recusar / Suspender"
-                          size="sm"
-                          variant="outline"
-                          onPress={() => setChefApproval(chef.id, 'suspended', false)}
-                        />
-                      </View>
-                    </DuCard>
-                  ))}
+                      ))}
+                  </View>
+                </View>
+              ) : null}
 
-                  <SectionHeader title={`Todos os profissionais (${chefs.length})`} />
-                  {chefs.map((chef) => (
-                    <DuCard key={chef.id} style={styles.rowBetweenWrap}>
-                      <View style={[styles.row, { flex: 1, minWidth: 220 }]}>
-                        <SmartImage uri={chef.avatar} style={styles.avatarSm} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>{chef.name}</Text>
-                          <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                            {chef.city} · ★ {chef.rating.toFixed(2)} · {formatBRL(chef.startingPrice)}/p
-                          </Text>
+              {/* 3. PROFISSIONAIS */}
+              {mod === 'chefs' ? (
+                <View style={styles.gap12}>
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    placeholder="Buscar chef por nome, especialidade ou cidade..."
+                    placeholderTextColor={palette.textMuted}
+                    style={[styles.searchInput, { backgroundColor: palette.surface, borderColor: palette.border, color: palette.text }]}
+                  />
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    {chefs
+                      .filter((c) => !q || `${c.name} ${c.specialty} ${c.city}`.toLowerCase().includes(q))
+                      .map((chef) => (
+                        <View key={chef.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                          <CleanImage uri={chef.avatar} style={styles.avatarSm} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>{chef.name}</Text>
+                            <Text style={[styles.sub, { color: palette.textMuted }]}>
+                              {chef.city} · ★ {chef.rating.toFixed(2)} · {formatBRL(chef.startingPrice)}/p
+                            </Text>
+                          </View>
+                          <StatusPill
+                            label={APPROVAL_LABEL[chef.approvalStatus] ?? chef.approvalStatus}
+                            tone={
+                              chef.approvalStatus === 'approved'
+                                ? 'success'
+                                : chef.approvalStatus === 'pending'
+                                  ? 'warning'
+                                  : 'danger'
+                            }
+                          />
                         </View>
-                      </View>
-                      <View style={styles.row}>
-                        <DuBadge
-                          label={chef.approvalStatus}
-                          tone={
-                            chef.approvalStatus === 'approved'
-                              ? 'success'
-                              : chef.approvalStatus === 'pending'
-                                ? 'warning'
-                                : 'danger'
-                          }
+                      ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* 4. VERIFICAÇÃO DE PROFISSIONAIS */}
+              {mod === 'verification' ? (
+                <View style={styles.gap12}>
+                  {chefs.map((chef) => (
+                    <View
+                      key={chef.id}
+                      style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}
+                    >
+                      <View style={styles.rowBetween}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+                          <CleanImage uri={chef.avatar} style={styles.avatarSm} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.cellTitle, { color: palette.text }]}>{chef.name}</Text>
+                            <Text style={[styles.sub, { color: palette.textMuted }]}>
+                              {chef.specialty} · {chef.city}
+                            </Text>
+                          </View>
+                        </View>
+                        <StatusPill
+                          label={APPROVAL_LABEL[chef.approvalStatus] ?? chef.approvalStatus}
+                          tone={chef.approvalStatus === 'approved' ? 'success' : chef.approvalStatus === 'pending' ? 'warning' : 'danger'}
                         />
-                        <DuButton
+                        <Button
                           label={chef.approvalStatus === 'approved' ? 'Suspender' : 'Aprovar'}
                           size="sm"
-                          variant="outline"
+                          variant={chef.approvalStatus === 'approved' ? 'outline' : 'primary'}
                           onPress={() =>
                             setChefApproval(
                               chef.id,
@@ -389,353 +420,316 @@ export default function AdminDashboardScreen() {
                           }
                         />
                       </View>
-                    </DuCard>
+                    </View>
                   ))}
                 </View>
               ) : null}
 
-              {/* 3. CLIENTS MANAGEMENT */}
-              {section === 'clients' ? (
-                <View style={styles.gap14}>
-                  <TextInput
-                    value={clientSearch}
-                    onChangeText={setClientSearch}
-                    placeholder="Buscar cliente por nome, e-mail ou cidade..."
-                    placeholderTextColor={palette.textMuted}
-                    style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
-                  />
-                  {filteredClients.map((cli) => (
-                    <DuCard key={cli.id} style={styles.rowBetweenWrap}>
-                      <View style={{ flex: 1, minWidth: 200 }}>
-                        <Text style={[styles.itemTitle, { color: palette.text }]}>{cli.name}</Text>
-                        <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                          {cli.email} · {cli.city} · Desde {formatDateBR(cli.joinedAt)}
-                        </Text>
-                      </View>
-                      <View style={styles.row}>
-                        <DuBadge label={cli.tier} tone="gold" />
-                        <Text style={[styles.itemTitle, { color: palette.forest }]}>
-                          {formatBRL(cli.totalSpent)}
-                        </Text>
-                      </View>
-                    </DuCard>
-                  ))}
-                </View>
-              ) : null}
-
-              {/* 4. BOOKINGS MANAGEMENT */}
-              {section === 'bookings' ? (
-                <View style={styles.gap12}>
-                  <SectionHeader title={`Gestão de contratações (${bookings.length})`} />
+              {/* 5. RESERVAS */}
+              {mod === 'bookings' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                   {bookings.map((bk) => {
                     const chef = chefs.find((c) => c.id === bk.chefId);
                     return (
-                      <DuCard key={bk.id} style={{ gap: 8 }}>
-                        <View style={styles.rowBetweenWrap}>
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>
+                      <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>
                             {bk.code} · {bk.clientName} → {chef?.name}
                           </Text>
-                          <DuBadge label={bk.status.toUpperCase()} tone="gold" />
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>
+                            {formatDateBR(bk.date)} · {bk.guests} pessoas · {formatBRL(bk.totalPrice)}
+                          </Text>
                         </View>
-                        <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                          {bk.menuTitle} · {formatDateBR(bk.date)} · {bk.guests} convidados ·{' '}
-                          {formatBRL(bk.totalPrice)}
-                        </Text>
-                        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                          {bk.status !== 'concluido' ? (
-                            <DuButton
-                              label="Marcar concluído"
-                              size="sm"
-                              onPress={() => updateBookingStatus(bk.id, 'concluido')}
-                            />
-                          ) : null}
-                          <DuButton
-                            label="Abrir detalhes"
+                        <StatusPill
+                          label={BOOKING_LABEL[bk.status] ?? bk.status}
+                          tone={
+                            bk.status === 'concluido'
+                              ? 'success'
+                              : bk.status === 'cancelado'
+                                ? 'danger'
+                                : 'primary'
+                          }
+                        />
+                        {bk.status !== 'concluido' && bk.status !== 'cancelado' ? (
+                          <Button
+                            label="Concluir"
                             size="sm"
                             variant="outline"
-                            onPress={() => router.push(`/booking/${bk.id}`)}
+                            onPress={() => updateBookingStatus(bk.id, 'concluido')}
                           />
-                        </View>
-                      </DuCard>
+                        ) : null}
+                      </View>
                     );
                   })}
                 </View>
               ) : null}
 
-              {/* 5. FINANCE & COMMISSIONS */}
-              {section === 'finance' ? (
-                <View style={styles.gap16}>
-                  <View style={styles.kpiGrid}>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>Volume Total (GMV)</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(totalGMV)}</Text>
-                    </DuCard>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>Receita de Comissões</Text>
-                      <Text style={[styles.kpiVal, { color: palette.success }]}>
-                        {formatBRL(totalCommissions)}
-                      </Text>
-                    </DuCard>
-                    <DuCard style={styles.kpiCard}>
-                      <Text style={[styles.kpiLbl, { color: palette.textMuted }]}>Repasses aos Chefs</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>
-                        {formatBRL(totalGMV - totalCommissions)}
-                      </Text>
-                    </DuCard>
+              {/* 6. FINANCEIRO */}
+              {mod === 'finance' ? (
+                <View style={styles.kpiRow}>
+                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>GMV Demonstrativo</Text>
+                    <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal)}</Text>
                   </View>
-
-                  <DuCard style={styles.gap10}>
-                    <Text style={[styles.secTitle, { color: palette.text }]}>
-                      Taxa padrão de comissão da plataforma (%)
-                    </Text>
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <TextInput
-                        value={commissionInput}
-                        onChangeText={setCommissionInput}
-                        keyboardType="numeric"
-                        style={[styles.input, { width: 100, color: palette.text, borderColor: palette.border, backgroundColor: palette.background }]}
-                      />
-                      <DuButton
-                        label="Atualizar taxa"
-                        onPress={() =>
-                          updatePlatformSettings({
-                            commissionPercent: Math.min(25, Math.max(4, parseInt(commissionInput, 10) || 10)),
-                          })
-                        }
-                      />
-                    </View>
-                  </DuCard>
+                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>Receita líquida plataforma</Text>
+                    <Text style={[styles.kpiVal, { color: palette.primary }]}>{formatBRL(commissionsTotal)}</Text>
+                  </View>
+                  <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>Volume repassado a chefs</Text>
+                    <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal - commissionsTotal)}</Text>
+                  </View>
                 </View>
               ) : null}
 
-              {/* 6. COUPONS */}
-              {section === 'coupons' ? (
-                <View style={styles.gap16}>
-                  <DuCard style={styles.gap10}>
-                    <Text style={[styles.secTitle, { color: palette.text }]}>
-                      Criar novo cupom demonstrativo
-                    </Text>
-                    <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                      Cupons criados aqui já funcionam imediatamente no checkout do cliente!
-                    </Text>
+              {/* 7. COMISSÕES */}
+              {mod === 'commissions' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <Text style={[styles.cardHead, { color: palette.text }]}>
+                    Taxa padrão de comissão da plataforma (%)
+                  </Text>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TextInput
+                      value={commInput}
+                      onChangeText={setCommInput}
+                      keyboardType="numeric"
+                      style={[styles.searchInput, { width: 100, backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text }]}
+                    />
+                    <Button
+                      label="Salvar taxa"
+                      onPress={() =>
+                        updatePlatformSettings({
+                          commissionPercent: Math.min(25, Math.max(4, parseInt(commInput, 10) || 10)),
+                        })
+                      }
+                    />
+                  </View>
+                </View>
+              ) : null}
+
+              {/* 8. REPASSES DEMONSTRATIVOS */}
+              {mod === 'payouts' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {payouts.map((p) => (
+                    <View key={p.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>
+                          {p.chefName} · {p.bookingCode}
+                        </Text>
+                        <Text style={[styles.sub, { color: palette.textMuted }]}>
+                          Bruto {formatBRL(p.grossAmount)} · Taxa {formatBRL(p.commissionAmount)} · Líquido {formatBRL(p.netAmount)}
+                        </Text>
+                      </View>
+                      <StatusPill label={p.status} tone={p.status === 'pago' ? 'success' : 'warning'} />
+                      {p.status === 'pendente' ? (
+                        <Button label="Liberar demo" size="sm" onPress={() => markPayoutPaid(p.id)} />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 9. CUPONS */}
+              {mod === 'coupons' ? (
+                <View style={styles.gap12}>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>Novo cupom</Text>
                     <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                       <TextInput
                         value={newCouponCode}
                         onChangeText={setNewCouponCode}
                         autoCapitalize="characters"
-                        placeholder="Código (ex: GALA20)"
+                        placeholder="Código (ex: V2LIMPO)"
                         placeholderTextColor={palette.textMuted}
-                        style={[styles.input, { flex: 1, minWidth: 160, color: palette.text, borderColor: palette.border, backgroundColor: palette.background }]}
+                        style={[styles.searchInput, { flex: 1, minWidth: 160, backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text }]}
                       />
                       <TextInput
                         value={newCouponVal}
                         onChangeText={setNewCouponVal}
                         keyboardType="numeric"
-                        placeholder="Valor"
-                        placeholderTextColor={palette.textMuted}
-                        style={[styles.input, { width: 90, color: palette.text, borderColor: palette.border, backgroundColor: palette.background }]}
+                        style={[styles.searchInput, { width: 80, backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text }]}
+                      />
+                      <Button
+                        label="Criar %"
+                        onPress={() => {
+                          if (!newCouponCode.trim()) return;
+                          addCoupon({
+                            code: newCouponCode.trim().toUpperCase(),
+                            description: 'Cupom criado no painel Admin',
+                            discountType: 'percent',
+                            value: Math.max(5, parseInt(newCouponVal, 10) || 10),
+                            minOrder: 300,
+                            active: true,
+                          });
+                          setNewCouponCode('');
+                        }}
                       />
                     </View>
-                    <View style={styles.row}>
-                      <Chip
-                        label="Percentual (%)"
-                        selected={newCouponType === 'percent'}
-                        onPress={() => setNewCouponType('percent')}
-                      />
-                      <Chip
-                        label="Valor fixo (R$)"
-                        selected={newCouponType === 'fixed'}
-                        onPress={() => setNewCouponType('fixed')}
-                      />
-                      <DuButton label="Criar cupom" variant="gold" size="sm" onPress={handleCreateCoupon} />
-                    </View>
-                  </DuCard>
+                  </View>
 
-                  {coupons.map((c) => (
-                    <DuCard key={c.code} style={styles.rowBetweenWrap}>
-                      <View style={{ flex: 1, minWidth: 200 }}>
-                        <View style={styles.row}>
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>{c.code}</Text>
-                          <DuBadge
-                            label={c.discountType === 'percent' ? `${c.value}% OFF` : `R$ ${c.value} OFF`}
-                            tone="gold"
-                          />
-                        </View>
-                        <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                          {c.description} · Usos: {c.usageCount}
-                        </Text>
-                      </View>
-                      <Switch
-                        value={c.active}
-                        onValueChange={() => toggleCouponActive(c.code)}
-                        trackColor={{ false: palette.borderStrong, true: palette.champagne }}
-                      />
-                    </DuCard>
-                  ))}
-                </View>
-              ) : null}
-
-              {/* 7. CATEGORIES */}
-              {section === 'categories' ? (
-                <View style={styles.gap12}>
-                  <SectionHeader title={`Categorias gastronômicas (${categories.length})`} />
-                  {categories.map((cat) => {
-                    const count = chefs.filter((c) => c.categories.includes(cat.id)).length;
-                    return (
-                      <DuCard key={cat.id} style={styles.rowBetweenWrap}>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    {coupons.map((c) => (
+                      <View key={c.code} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
                         <View style={{ flex: 1 }}>
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>{cat.name}</Text>
-                          <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                            {count} profissionais associados · {cat.description}
-                          </Text>
+                          <Text style={[styles.cellTitle, { color: palette.text }]}>{c.code}</Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>{c.description}</Text>
                         </View>
                         <Switch
-                          value={cat.active}
-                          onValueChange={() => toggleCategoryActive(cat.id)}
-                          trackColor={{ false: palette.borderStrong, true: palette.champagne }}
+                          value={c.active}
+                          onValueChange={() => toggleCouponActive(c.code)}
+                          trackColor={{ false: palette.borderStrong, true: palette.primary }}
                         />
-                      </DuCard>
-                    );
-                  })}
+                      </View>
+                    ))}
+                  </View>
                 </View>
               ) : null}
 
-              {/* 8. REVIEWS MODERATION */}
-              {section === 'reviews' ? (
-                <View style={styles.gap12}>
-                  <SectionHeader title={`Moderação de avaliações (${reviews.length})`} />
-                  {reviews.slice(0, 15).map((rev) => {
-                    const chef = chefs.find((c) => c.id === rev.chefId);
-                    return (
-                      <DuCard key={rev.id} style={{ gap: 6 }}>
-                        <View style={styles.rowBetweenWrap}>
-                          <Text style={[styles.itemTitle, { color: palette.text }]}>
-                            {rev.authorName} → {chef?.name}
-                          </Text>
-                          <DuBadge label={`★ ${rev.rating.toFixed(1)}`} tone="gold" />
-                        </View>
-                        <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                          {rev.comment}
-                        </Text>
-                        <View style={styles.rowBetweenWrap}>
-                          <DuBadge
-                            label={rev.visible ? 'Visível' : 'Oculta'}
-                            tone={rev.visible ? 'success' : 'muted'}
-                          />
-                          <DuButton
-                            label={rev.visible ? 'Ocultar' : 'Reexibir'}
-                            size="sm"
-                            variant="outline"
-                            onPress={() => toggleReviewVisibility(rev.id)}
-                          />
-                        </View>
-                      </DuCard>
-                    );
-                  })}
-                </View>
-              ) : null}
-
-              {/* 9. REPORTS & DISPUTES */}
-              {section === 'safety' ? (
-                <View style={styles.gap16}>
-                  <SectionHeader title={`Denúncias (${reports.length})`} />
-                  {reports.map((rep) => (
-                    <DuCard key={rep.id} style={{ gap: 8 }}>
-                      <View style={styles.rowBetweenWrap}>
-                        <Text style={[styles.itemTitle, { color: palette.text }]}>{rep.target}</Text>
-                        <DuBadge
-                          label={rep.status}
-                          tone={rep.status === 'resolvido' ? 'success' : 'warning'}
-                        />
+              {/* 10. CATEGORIAS */}
+              {mod === 'categories' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {categories.map((cat) => (
+                    <View key={cat.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>{cat.name}</Text>
+                        <Text style={[styles.sub, { color: palette.textMuted }]}>{cat.description}</Text>
                       </View>
-                      <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                        {rep.reason} · Reportado por {rep.reporter}
-                      </Text>
-                      {rep.status !== 'resolvido' ? (
-                        <DuButton
-                          label="Marcar como resolvido"
-                          size="sm"
-                          onPress={() => updateReportStatus(rep.id, 'resolvido')}
-                        />
-                      ) : null}
-                    </DuCard>
-                  ))}
-
-                  <SectionHeader title={`Disputas (${disputes.length})`} />
-                  {disputes.map((disp) => (
-                    <DuCard key={disp.id} style={{ gap: 8 }}>
-                      <View style={styles.rowBetweenWrap}>
-                        <Text style={[styles.itemTitle, { color: palette.text }]}>
-                          {disp.bookingCode} · {formatBRL(disp.amount)}
-                        </Text>
-                        <DuBadge
-                          label={disp.status}
-                          tone={disp.status === 'resolvida' ? 'success' : 'danger'}
-                        />
-                      </View>
-                      <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>
-                        {disp.clientName} × {disp.chefName} — {disp.reason}
-                      </Text>
-                      {disp.status !== 'resolvida' ? (
-                        <DuButton
-                          label="Encerrar mediação"
-                          size="sm"
-                          variant="gold"
-                          onPress={() => updateDisputeStatus(disp.id, 'resolvida')}
-                        />
-                      ) : null}
-                    </DuCard>
+                      <Switch
+                        value={cat.active}
+                        onValueChange={() => toggleCategoryActive(cat.id)}
+                        trackColor={{ false: palette.borderStrong, true: palette.primary }}
+                      />
+                    </View>
                   ))}
                 </View>
               ) : null}
 
-              {/* 10. SETTINGS */}
-              {section === 'settings' ? (
-                <DuCard style={styles.gap14}>
-                  <Text style={[styles.secTitle, { color: palette.text }]}>
-                    Configurações da Plataforma (Demo)
-                  </Text>
-                  <View style={styles.rowBetweenWrap}>
+              {/* 11. AVALIAÇÕES */}
+              {mod === 'reviews' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {reviews.slice(0, 15).map((rev) => (
+                    <View key={rev.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>
+                          {rev.authorName} · ★ {rev.rating.toFixed(1)}
+                        </Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{rev.comment}</Text>
+                      </View>
+                      <Button
+                        label={rev.visible ? 'Ocultar' : 'Exibir'}
+                        size="sm"
+                        variant="outline"
+                        onPress={() => toggleReviewVisibility(rev.id)}
+                      />
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 12. SUPORTE */}
+              {mod === 'support' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {supportTickets.map((t) => (
+                    <View key={t.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>
+                          {t.requester} ({t.role})
+                        </Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{t.subject}</Text>
+                      </View>
+                      <StatusPill
+                        label={t.status}
+                        tone={t.status === 'fechado' ? 'success' : t.status === 'aberto' ? 'warning' : 'info'}
+                      />
+                      {t.status !== 'fechado' ? (
+                        <Button
+                          label="Encerrar"
+                          size="sm"
+                          variant="outline"
+                          onPress={() => updateSupportTicketStatus(t.id, 'fechado')}
+                        />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 13. DENÚNCIAS */}
+              {mod === 'reports' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {reports.map((r) => (
+                    <View key={r.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>{r.target}</Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                          {r.reason} · Por {r.reporter}
+                        </Text>
+                      </View>
+                      <StatusPill label={r.status} tone={r.status === 'resolvido' ? 'success' : 'warning'} />
+                      {r.status !== 'resolvido' ? (
+                        <Button
+                          label="Resolver"
+                          size="sm"
+                          onPress={() => updateReportStatus(r.id, 'resolvido')}
+                        />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 14. DISPUTAS */}
+              {mod === 'disputes' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  {disputes.map((d) => (
+                    <View key={d.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>
+                          {d.bookingCode} · {formatBRL(d.amount)}
+                        </Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                          {d.clientName} × {d.chefName} — {d.reason}
+                        </Text>
+                      </View>
+                      <StatusPill label={d.status} tone={d.status === 'resolvida' ? 'success' : 'danger'} />
+                      {d.status !== 'resolvida' ? (
+                        <Button
+                          label="Resolver"
+                          size="sm"
+                          onPress={() => updateDisputeStatus(d.id, 'resolvida')}
+                        />
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+              ) : null}
+
+              {/* 15. CONFIGURAÇÕES */}
+              {mod === 'settings' ? (
+                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <View style={styles.rowBetween}>
                     <View style={{ flex: 1 }}>
-                      <Text style={[styles.itemTitle, { color: palette.text }]}>
-                        Aprovação automática de chefs verificados
+                      <Text style={[styles.cellTitle, { color: palette.text }]}>
+                        Aprovação automática (Modo demonstração)
                       </Text>
-                      <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
-                        Habilita entrada expressa para chefs com selo de curadoria
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>
+                        Permite entrada direta de novos cadastros fictícios
                       </Text>
                     </View>
                     <Switch
-                      value={platformSettings.autoApproveVerified}
-                      onValueChange={(v) => updatePlatformSettings({ autoApproveVerified: v })}
-                      trackColor={{ false: palette.borderStrong, true: palette.champagne }}
+                      value={platformSettings.autoApproveDemo}
+                      onValueChange={(v) => updatePlatformSettings({ autoApproveDemo: v })}
+                      trackColor={{ false: palette.borderStrong, true: palette.primary }}
                     />
                   </View>
-
-                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                    <DuButton
-                      label="Alternar para App Cliente"
-                      variant="outline"
-                      onPress={() => {
-                        setRole('client');
-                        router.push('/(client)');
-                      }}
-                    />
-                    <DuButton
-                      label="Alternar para DuChef Pro"
-                      variant="outline"
-                      onPress={() => {
-                        setRole('pro');
-                        router.push('/(pro)');
-                      }}
-                    />
-                    <DuButton
-                      label="Restaurar dados da demonstração"
-                      variant="danger"
-                      icon="refresh-outline"
-                      onPress={() => resetDemoData()}
-                    />
-                  </View>
-                </DuCard>
+                  <Divider />
+                  <Button
+                    label="Restaurar dados da demonstração"
+                    variant="danger"
+                    icon="refresh-outline"
+                    onPress={() => resetDemoData()}
+                  />
+                </View>
               ) : null}
             </View>
           </ScrollView>
@@ -747,58 +741,30 @@ export default function AdminDashboardScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  layout: { flex: 1 },
-  layoutDesktop: { flexDirection: 'row' },
-  sidebar: {
-    width: 264,
-    backgroundColor: '#0F2E24',
-    borderRightWidth: 1,
-    borderRightColor: 'rgba(201,166,107,0.25)',
-    justifyContent: 'space-between',
-    paddingBottom: 18,
-  },
-  sidebarTag: {
-    color: '#C9A66B',
-    fontFamily: Fonts.sansBold,
-    fontSize: 10,
-    letterSpacing: 1.2,
-    marginTop: 8,
-  },
-  sideNavItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 11,
-    borderRadius: Radii.md,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  sideNavTxt: { fontFamily: Fonts.sansSemiBold, fontSize: 13.5, flex: 1 },
-  sideBadge: { backgroundColor: '#C9A66B', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 },
-  sideBadgeTxt: { color: '#0F2E24', fontFamily: Fonts.sansBold, fontSize: 11 },
-  sidebarFooter: { paddingHorizontal: 14, paddingTop: 12 },
-  topBar: { borderBottomWidth: 1, paddingHorizontal: 18, paddingBottom: 12 },
-  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  topTitle: { fontFamily: Fonts.displayBold, fontSize: 22 },
-  topSub: { fontFamily: Fonts.sans, fontSize: 12 },
-  iconCircle: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  mainScroll: { padding: 18, paddingBottom: 40 },
+  shell: { flex: 1 },
+  shellDesktop: { flexDirection: 'row' },
+  sidebar: { width: 248, borderRightWidth: 1, justifyContent: 'space-between' },
+  saasTag: { fontFamily: Fonts.bold, fontSize: 11, letterSpacing: 0.8, marginTop: 8 },
+  sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: Radii.md },
+  sideTxt: { fontFamily: Fonts.medium, fontSize: 14, flex: 1 },
+  topBar: { borderBottomWidth: 1, paddingHorizontal: 20, paddingBottom: 12 },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  topTitle: { fontFamily: Fonts.bold, fontSize: 22 },
+  sub: { fontFamily: Fonts.regular, fontSize: 13.5, lineHeight: 19 },
+  iconBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  mainScroll: { padding: 20, paddingBottom: 40 },
   mainInner: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
   gap16: { gap: 16 },
-  gap14: { gap: 14 },
   gap12: { gap: 12 },
-  gap10: { gap: 10 },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  kpiCard: { flexGrow: 1, minWidth: 195, gap: 6 },
-  kpiLbl: { fontFamily: Fonts.sansMedium, fontSize: 12 },
-  kpiVal: { fontFamily: Fonts.displayBold, fontSize: 24 },
-  secTitle: { fontFamily: Fonts.displayBold, fontSize: 18 },
-  itemTitle: { fontFamily: Fonts.sansBold, fontSize: 14.5 },
-  smallTxt: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  rowBetweenWrap: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10 },
-  avatar: { width: 52, height: 52, borderRadius: 26 },
-  avatarSm: { width: 42, height: 42, borderRadius: 21 },
-  input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 13, paddingVertical: 10, fontFamily: Fonts.sans, fontSize: 14 },
+  kpiRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  kpiCard: { flexGrow: 1, minWidth: 195, borderRadius: Radii.lg, borderWidth: 1, padding: 16, gap: 4 },
+  kpiVal: { fontFamily: Fonts.bold, fontSize: 24 },
+  tableCard: { borderRadius: Radii.lg, borderWidth: 1, padding: 16, gap: 12 },
+  cardHead: { fontFamily: Fonts.bold, fontSize: 17 },
+  tableRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingBottom: 12, borderBottomWidth: 1, flexWrap: 'wrap' },
+  cellTitle: { fontFamily: Fonts.semiBold, fontSize: 14.5 },
+  cellTxt: { fontFamily: Fonts.regular, fontSize: 14.5, flex: 1 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  searchInput: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 14, paddingVertical: 11, fontFamily: Fonts.regular, fontSize: 15 },
+  avatarSm: { width: 40, height: 40, borderRadius: 20 },
 });

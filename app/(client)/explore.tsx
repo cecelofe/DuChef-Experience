@@ -8,54 +8,57 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChefCard } from '@/src/components/ui/ChefCard';
+import { CleanChefCard } from '@/src/components/ui/CleanChefCard';
 import {
+  Button,
   Chip,
-  DuBadge,
-  DuButton,
+  CleanImage,
   EmptyState,
-  SmartImage,
-} from '@/src/components/ui/Primitives';
+  StatusPill,
+} from '@/src/components/ui/CleanPrimitives';
 import { useDuChef } from '@/src/store/DuChefContext';
-import { Fonts, formatBRL, Radii, Shadows } from '@/src/theme/tokens';
+import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
 
 export default function ClientExploreScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ q?: string; category?: string; view?: string; available?: string }>();
+  const params = useLocalSearchParams<{ q?: string; category?: string; view?: string }>();
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 740;
+
   const {
     palette,
     chefs,
     categories,
     favoriteChefIds,
     compareChefIds,
-    clearCompareChefs,
     toggleCompareChef,
+    clearCompareChefs,
   } = useDuChef();
 
   const [query, setQuery] = useState(params.q ?? '');
-  const [selectedCategory, setSelectedCategory] = useState<string>(params.category ?? 'all');
+  const [selectedCategory, setSelectedCategory] = useState(params.category ?? 'all');
   const [viewMode, setViewMode] = useState<'list' | 'map'>(params.view === 'map' ? 'map' : 'list');
-  const [maxDistance, setMaxDistance] = useState<number>(10);
-  const [maxPrice, setMaxPrice] = useState<number>(300);
-  const [minRating, setMinRating] = useState<number>(0);
-  const [onlyAvailable, setOnlyAvailable] = useState<boolean>(params.available === 'true');
-  const [onlyFavorites, setOnlyFavorites] = useState<boolean>(false);
+  const [maxDistance, setMaxDistance] = useState(10);
+  const [maxPrice, setMaxPrice] = useState(300);
+  const [minRating, setMinRating] = useState(0);
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   const [filterModal, setFilterModal] = useState(false);
   const [compareModal, setCompareModal] = useState(false);
   const [selectedMapChefId, setSelectedMapChefId] = useState<string | null>(null);
 
-  const paramsKey = `${params.q ?? ''}|${params.category ?? ''}|${params.view ?? ''}|${params.available ?? ''}`;
+  const paramsKey = `${params.q ?? ''}|${params.category ?? ''}|${params.view ?? ''}`;
   const [lastParamsKey, setLastParamsKey] = useState(paramsKey);
   if (paramsKey !== lastParamsKey) {
     setLastParamsKey(paramsKey);
     if (params.q !== undefined) setQuery(params.q);
     if (params.category !== undefined) setSelectedCategory(params.category);
     if (params.view === 'map') setViewMode('map');
-    if (params.available === 'true') setOnlyAvailable(true);
   }
 
   const approvedChefs = useMemo(
@@ -65,15 +68,15 @@ export default function ClientExploreScreen() {
 
   const filteredChefs = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return approvedChefs.filter((chef) => {
-      if (selectedCategory !== 'all' && !chef.categories.includes(selectedCategory)) return false;
-      if (chef.distanceKm > maxDistance) return false;
-      if (chef.startingPrice > maxPrice) return false;
-      if (chef.rating < minRating) return false;
-      if (onlyAvailable && !chef.availableToday) return false;
-      if (onlyFavorites && !favoriteChefIds.includes(chef.id)) return false;
+    return approvedChefs.filter((c) => {
+      if (selectedCategory !== 'all' && !c.categories.includes(selectedCategory)) return false;
+      if (c.distanceKm > maxDistance) return false;
+      if (c.startingPrice > maxPrice) return false;
+      if (c.rating < minRating) return false;
+      if (onlyAvailable && !c.availableToday) return false;
+      if (onlyFavorites && !favoriteChefIds.includes(c.id)) return false;
       if (q) {
-        const hay = `${chef.name} ${chef.title} ${chef.neighborhood} ${chef.city} ${chef.specialties.join(' ')}`.toLowerCase();
+        const hay = `${c.name} ${c.specialty} ${c.neighborhood} ${c.city} ${c.specialties.join(' ')}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -98,6 +101,14 @@ export default function ClientExploreScreen() {
   const selectedMapChef =
     filteredChefs.find((c) => c.id === selectedMapChefId) ?? filteredChefs[0] ?? null;
 
+  const activeFiltersCount =
+    (selectedCategory !== 'all' ? 1 : 0) +
+    (maxDistance < 10 ? 1 : 0) +
+    (maxPrice < 300 ? 1 : 0) +
+    (minRating > 0 ? 1 : 0) +
+    (onlyAvailable ? 1 : 0) +
+    (onlyFavorites ? 1 : 0);
+
   const resetFilters = () => {
     setQuery('');
     setSelectedCategory('all');
@@ -108,133 +119,129 @@ export default function ClientExploreScreen() {
     setOnlyFavorites(false);
   };
 
-  const activeFiltersCount =
-    (selectedCategory !== 'all' ? 1 : 0) +
-    (maxDistance < 10 ? 1 : 0) +
-    (maxPrice < 300 ? 1 : 0) +
-    (minRating > 0 ? 1 : 0) +
-    (onlyAvailable ? 1 : 0) +
-    (onlyFavorites ? 1 : 0);
-
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
+      {/* Sticky Search & Filter Header */}
       <View
         style={[
-          styles.topBar,
+          styles.header,
           {
             paddingTop: Math.max(insets.top + 10, 18),
-            backgroundColor: palette.background,
+            backgroundColor: palette.surface,
             borderBottomColor: palette.border,
           },
         ]}
       >
-        <View style={styles.topInner}>
-          <View style={styles.titleRow}>
+        <View style={styles.headerInner}>
+          <View style={styles.topRow}>
             <View>
-              <Text style={[styles.pageTitle, { color: palette.text }]}>Explorar Profissionais</Text>
+              <Text style={[styles.pageTitle, { color: palette.text }]}>Explorar</Text>
               <Text style={[styles.pageSub, { color: palette.textMuted }]}>
-                {filteredChefs.length} chefs encontrados
+                {filteredChefs.length} profissionais disponíveis
               </Text>
             </View>
-            <View style={[styles.viewToggle, { backgroundColor: palette.surfaceMuted }]}>
+
+            <View style={{ flexDirection: 'row', gap: 8 }}>
               <Pressable
-                onPress={() => setViewMode('list')}
-                style={[styles.toggleBtn, viewMode === 'list' && { backgroundColor: palette.forest }]}
+                onPress={() => router.push('/find-chef')}
+                style={[
+                  styles.helperBtn,
+                  { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+                ]}
               >
-                <Ionicons
-                  name="list-outline"
-                  size={16}
-                  color={viewMode === 'list' ? '#FAF8F4' : palette.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.toggleTxt,
-                    { color: viewMode === 'list' ? '#FAF8F4' : palette.textSecondary },
-                  ]}
-                >
-                  Lista
+                <Ionicons name="sparkles-outline" size={15} color={palette.primary} />
+                <Text style={[styles.helperBtnTxt, { color: palette.primary }]}>
+                  Encontrar chef
                 </Text>
               </Pressable>
-              <Pressable
-                onPress={() => setViewMode('map')}
-                style={[styles.toggleBtn, viewMode === 'map' && { backgroundColor: palette.forest }]}
-              >
-                <Ionicons
-                  name="map-outline"
-                  size={16}
-                  color={viewMode === 'map' ? '#FAF8F4' : palette.textSecondary}
-                />
-                <Text
+
+              <View style={[styles.viewSeg, { backgroundColor: palette.surfaceSecondary }]}>
+                <Pressable
+                  onPress={() => setViewMode('list')}
                   style={[
-                    styles.toggleTxt,
-                    { color: viewMode === 'map' ? '#FAF8F4' : palette.textSecondary },
+                    styles.viewTab,
+                    viewMode === 'list' && { backgroundColor: palette.surface },
                   ]}
                 >
-                  Mapa
-                </Text>
-              </Pressable>
+                  <Ionicons
+                    name="list"
+                    size={16}
+                    color={viewMode === 'list' ? palette.primary : palette.textMuted}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => setViewMode('map')}
+                  style={[
+                    styles.viewTab,
+                    viewMode === 'map' && { backgroundColor: palette.surface },
+                  ]}
+                >
+                  <Ionicons
+                    name="map"
+                    size={16}
+                    color={viewMode === 'map' ? palette.primary : palette.textMuted}
+                  />
+                </Pressable>
+              </View>
             </View>
           </View>
 
-          {/* Search + Filter button */}
           <View style={styles.searchRow}>
             <View
               style={[
-                styles.searchInputWrap,
-                { backgroundColor: palette.surface, borderColor: palette.border },
+                styles.searchWrap,
+                { backgroundColor: palette.surfaceSecondary, borderColor: palette.border },
               ]}
             >
-              <Ionicons name="search-outline" size={17} color={palette.textMuted} />
+              <Ionicons name="search-outline" size={18} color={palette.textMuted} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder="Nome, especialidade, bairro..."
+                placeholder="Nome, especialidade ou bairro..."
                 placeholderTextColor={palette.textMuted}
                 style={[styles.searchInput, { color: palette.text }]}
               />
               {query ? (
                 <Pressable onPress={() => setQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={17} color={palette.textMuted} />
+                  <Ionicons name="close-circle" size={18} color={palette.textMuted} />
                 </Pressable>
               ) : null}
             </View>
+
             <Pressable
               onPress={() => setFilterModal(true)}
+              accessibilityLabel="Abrir filtros"
               style={[
                 styles.filterBtn,
                 {
-                  backgroundColor: activeFiltersCount > 0 ? palette.forest : palette.surface,
-                  borderColor: activeFiltersCount > 0 ? palette.forest : palette.border,
+                  backgroundColor: activeFiltersCount > 0 ? palette.primary : palette.surfaceSecondary,
+                  borderColor: activeFiltersCount > 0 ? palette.primary : palette.border,
                 },
               ]}
             >
               <Ionicons
                 name="options-outline"
-                size={18}
-                color={activeFiltersCount > 0 ? '#FAF8F4' : palette.text}
+                size={19}
+                color={activeFiltersCount > 0 ? palette.primaryText : palette.text}
               />
               {activeFiltersCount > 0 ? (
-                <Text style={styles.filterBadgeTxt}>{activeFiltersCount}</Text>
+                <Text style={[styles.filterCount, { color: palette.primaryText }]}>
+                  {activeFiltersCount}
+                </Text>
               ) : null}
             </Pressable>
           </View>
 
-          {/* Quick filter chips */}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
-            <Chip
-              label="Todos"
-              selected={selectedCategory === 'all'}
-              onPress={() => setSelectedCategory('all')}
-            />
+            <Chip label="Todos" selected={selectedCategory === 'all'} onPress={() => setSelectedCategory('all')} />
             <Chip
               label="Favoritos"
-              icon="heart"
+              icon="heart-outline"
               selected={onlyFavorites}
               onPress={() => setOnlyFavorites((v) => !v)}
             />
             <Chip
               label="Disponível hoje"
-              icon="flash"
               selected={onlyAvailable}
               onPress={() => setOnlyAvailable((v) => !v)}
             />
@@ -254,63 +261,56 @@ export default function ClientExploreScreen() {
         </View>
       </View>
 
-      {/* Main Content: List or Interactive Demo Map */}
       {viewMode === 'list' ? (
-        <ScrollView
-          contentContainerStyle={styles.listScroll}
-          showsVerticalScrollIndicator={false}
-        >
-          <View style={styles.listContainer}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.container}>
             {filteredChefs.length === 0 ? (
               <EmptyState
                 icon="search-outline"
-                title="Nenhum profissional com esses filtros"
-                description="Tente ampliar a distância, faixa de preço ou limpar os filtros ativos."
+                title="Nenhum profissional encontrado"
+                description="Ajuste os filtros de distância, preço ou especialidade para ver mais opções."
                 actionLabel="Limpar filtros"
                 onAction={resetFilters}
               />
             ) : (
-              filteredChefs.map((chef) => (
-                <ChefCard
-                  key={chef.id}
-                  chef={chef}
-                  showCompare
-                  onPress={() => router.push(`/chef/${chef.id}`)}
-                />
-              ))
+              <View style={[styles.grid, isWide && styles.gridWide]}>
+                {filteredChefs.map((chef) => (
+                  <View key={chef.id} style={isWide ? styles.gridCell : undefined}>
+                    <CleanChefCard
+                      chef={chef}
+                      showCompare
+                      onPress={() => router.push(`/chef/${chef.id}`)}
+                    />
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={styles.listScroll} showsVerticalScrollIndicator={false}>
-          <View style={styles.listContainer}>
-            {/* Stylized Interactive Demo Neighborhood Map */}
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          <View style={styles.container}>
+            {/* Clean Apple-Maps-style Demonstrative Map */}
             <View
               style={[
-                styles.mapCanvas,
+                styles.mapBox,
                 {
-                  backgroundColor: palette.mode === 'dark' ? '#12241E' : '#E7EFEA',
+                  backgroundColor: palette.mode === 'dark' ? '#17201C' : '#EEF2F0',
                   borderColor: palette.border,
                 },
-                Shadows.card,
               ]}
             >
-              {/* Decorative Map Streets & Park Grids */}
-              <View style={[styles.mapRoadH, { top: '28%', backgroundColor: palette.mode === 'dark' ? '#1E362E' : '#FFFFFF' }]} />
-              <View style={[styles.mapRoadH, { top: '62%', backgroundColor: palette.mode === 'dark' ? '#1E362E' : '#FFFFFF' }]} />
-              <View style={[styles.mapRoadV, { left: '34%', backgroundColor: palette.mode === 'dark' ? '#1E362E' : '#FFFFFF' }]} />
-              <View style={[styles.mapRoadV, { left: '68%', backgroundColor: palette.mode === 'dark' ? '#1E362E' : '#FFFFFF' }]} />
-              <View style={styles.mapPark}>
-                <Text style={styles.mapParkLabel}>Parque · Área Nobre</Text>
+              <View style={[styles.roadH, { top: '32%', backgroundColor: palette.surface }]} />
+              <View style={[styles.roadH, { top: '66%', backgroundColor: palette.surface }]} />
+              <View style={[styles.roadV, { left: '36%', backgroundColor: palette.surface }]} />
+              <View style={[styles.roadV, { left: '70%', backgroundColor: palette.surface }]} />
+
+              <View style={styles.mapTag}>
+                <StatusPill label="Mapa demonstrativo · Toque nos valores" tone="neutral" />
               </View>
 
-              <View style={styles.mapHeaderPill}>
-                <DuBadge label="Mapa Interativo · Modo Demonstração" tone="forest" icon="map" />
-              </View>
-
-              {/* Chef Price Pins */}
-              {filteredChefs.slice(0, 14).map((chef) => {
-                const isSelected = selectedMapChef?.id === chef.id;
+              {filteredChefs.slice(0, 16).map((chef) => {
+                const active = selectedMapChef?.id === chef.id;
                 return (
                   <Pressable
                     key={chef.id}
@@ -319,18 +319,17 @@ export default function ClientExploreScreen() {
                       styles.mapPin,
                       {
                         left: `${Math.min(82, Math.max(8, chef.mapX))}%`,
-                        top: `${Math.min(80, Math.max(18, chef.mapY))}%`,
-                        backgroundColor: isSelected ? palette.champagne : palette.forest,
-                        borderColor: isSelected ? '#0F2E24' : '#C9A66B',
-                        zIndex: isSelected ? 20 : 5,
-                        transform: [{ scale: isSelected ? 1.12 : 1 }],
+                        top: `${Math.min(82, Math.max(18, chef.mapY))}%`,
+                        backgroundColor: active ? palette.primary : palette.surface,
+                        borderColor: active ? palette.primary : palette.borderStrong,
+                        zIndex: active ? 20 : 5,
                       },
                     ]}
                   >
                     <Text
                       style={[
-                        styles.mapPinText,
-                        { color: isSelected ? '#0F2E24' : '#FAF8F4' },
+                        styles.mapPinTxt,
+                        { color: active ? palette.primaryText : palette.text },
                       ]}
                     >
                       {formatBRL(chef.startingPrice)}
@@ -340,9 +339,8 @@ export default function ClientExploreScreen() {
               })}
             </View>
 
-            {/* Selected Chef Preview Card on Map */}
             {selectedMapChef ? (
-              <ChefCard
+              <CleanChefCard
                 chef={selectedMapChef}
                 showCompare
                 onPress={() => router.push(`/chef/${selectedMapChef.id}`)}
@@ -350,8 +348,8 @@ export default function ClientExploreScreen() {
             ) : (
               <EmptyState
                 icon="map-outline"
-                title="Sem chefs nesta área"
-                description="Amplie o filtro de distância para visualizar outros profissionais no mapa."
+                title="Sem profissionais nesta seleção"
+                description="Limpe os filtros para visualizar profissionais no mapa."
                 actionLabel="Limpar filtros"
                 onAction={resetFilters}
               />
@@ -360,32 +358,26 @@ export default function ClientExploreScreen() {
         </ScrollView>
       )}
 
-      {/* Floating Compare Bar */}
+      {/* Compare Floating Bar */}
       {compareChefIds.length > 0 ? (
         <View
           style={[
-            styles.compareFloatingBar,
-            { backgroundColor: palette.forest, borderColor: palette.champagne },
-            Shadows.elevated,
+            styles.compareBar,
+            { backgroundColor: palette.text, borderColor: palette.border },
           ]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={styles.compareBarTitle}>
-              {compareChefIds.length} chef{compareChefIds.length > 1 ? 's' : ''} na comparação
+            <Text style={[styles.compareBarTitle, { color: palette.background }]}>
+              {compareChefIds.length} chef{compareChefIds.length > 1 ? 's' : ''} selecionado{compareChefIds.length > 1 ? 's' : ''}
             </Text>
-            <Text style={styles.compareBarSub}>
-              {comparedChefs.map((c) => c.name.replace('Chef ', '')).join(' · ')}
+            <Text style={styles.compareBarSub} numberOfLines={1}>
+              {comparedChefs.map((c) => c.name).join(' · ')}
             </Text>
           </View>
-          <Pressable onPress={clearCompareChefs} hitSlop={8} style={{ paddingHorizontal: 6 }}>
-            <Text style={styles.compareClearTxt}>Limpar</Text>
+          <Pressable onPress={clearCompareChefs} hitSlop={8}>
+            <Text style={styles.compareClear}>Limpar</Text>
           </Pressable>
-          <DuButton
-            label="Comparar"
-            variant="gold"
-            size="sm"
-            onPress={() => setCompareModal(true)}
-          />
+          <Button label="Comparar" size="sm" onPress={() => setCompareModal(true)} />
         </View>
       ) : null}
 
@@ -394,15 +386,15 @@ export default function ClientExploreScreen() {
         <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
           <View style={[styles.modalSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>Filtros avançados</Text>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>Filtros</Text>
               <Pressable onPress={() => setFilterModal(false)} hitSlop={8}>
                 <Ionicons name="close" size={22} color={palette.textSecondary} />
               </Pressable>
             </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={[styles.filterLabel, { color: palette.text }]}>Distância máxima</Text>
-              <View style={styles.filterChips}>
+            <View style={styles.filterBlock}>
+              <Text style={[styles.filterLbl, { color: palette.text }]}>Distância máxima</Text>
+              <View style={styles.wrapRow}>
                 {[2, 4, 6, 10].map((d) => (
                   <Chip
                     key={d}
@@ -414,9 +406,9 @@ export default function ClientExploreScreen() {
               </View>
             </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={[styles.filterLabel, { color: palette.text }]}>Preço inicial por pessoa</Text>
-              <View style={styles.filterChips}>
+            <View style={styles.filterBlock}>
+              <Text style={[styles.filterLbl, { color: palette.text }]}>Preço por pessoa</Text>
+              <View style={styles.wrapRow}>
                 {[100, 140, 180, 300].map((p) => (
                   <Chip
                     key={p}
@@ -428,9 +420,9 @@ export default function ClientExploreScreen() {
               </View>
             </View>
 
-            <View style={styles.filterGroup}>
-              <Text style={[styles.filterLabel, { color: palette.text }]}>Avaliação mínima</Text>
-              <View style={styles.filterChips}>
+            <View style={styles.filterBlock}>
+              <Text style={[styles.filterLbl, { color: palette.text }]}>Avaliação mínima</Text>
+              <View style={styles.wrapRow}>
                 {[0, 4.9, 4.95].map((r) => (
                   <Chip
                     key={r}
@@ -443,9 +435,9 @@ export default function ClientExploreScreen() {
             </View>
 
             <View style={styles.modalFooter}>
-              <DuButton label="Limpar" variant="outline" onPress={resetFilters} style={{ flex: 1 }} />
-              <DuButton
-                label={`Ver ${filteredChefs.length} chefs`}
+              <Button label="Limpar" variant="outline" onPress={resetFilters} style={{ flex: 1 }} />
+              <Button
+                label={`Mostrar ${filteredChefs.length}`}
                 onPress={() => setFilterModal(false)}
                 style={{ flex: 2 }}
               />
@@ -454,12 +446,12 @@ export default function ClientExploreScreen() {
         </View>
       </Modal>
 
-      {/* Side-by-side Chef Comparison Modal */}
+      {/* Compare Modal */}
       <Modal visible={compareModal} transparent animationType="slide" onRequestClose={() => setCompareModal(false)}>
         <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
           <View style={[styles.compareSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: palette.text }]}>Comparação de Chefs</Text>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>Comparar profissionais</Text>
               <Pressable onPress={() => setCompareModal(false)} hitSlop={8}>
                 <Ionicons name="close" size={22} color={palette.textSecondary} />
               </Pressable>
@@ -471,47 +463,35 @@ export default function ClientExploreScreen() {
                   key={chef.id}
                   style={[
                     styles.compareCol,
-                    { backgroundColor: palette.background, borderColor: palette.border },
+                    { backgroundColor: palette.surfaceSecondary, borderColor: palette.border },
                   ]}
                 >
-                  <SmartImage uri={chef.avatar} style={styles.compareAvatar} />
+                  <CleanImage uri={chef.avatar} style={styles.compareAvatar} />
                   <Text style={[styles.compareName, { color: palette.text }]} numberOfLines={2}>
                     {chef.name}
                   </Text>
-                  <Text style={[styles.compareSub, { color: palette.textMuted }]} numberOfLines={1}>
-                    {chef.neighborhood} · {chef.distanceKm} km
+                  <Text style={[styles.compareSpec, { color: palette.textSecondary }]} numberOfLines={2}>
+                    {chef.specialty}
                   </Text>
-
-                  <View style={[styles.compareRowItem, { borderTopColor: palette.border }]}>
-                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Valor inicial</Text>
-                    <Text style={[styles.compareVal, { color: palette.forest }]}>
-                      {formatBRL(chef.startingPrice)}/pessoa
+                  <View style={[styles.compareLine, { borderTopColor: palette.border }]}>
+                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Preço inicial</Text>
+                    <Text style={[styles.compareVal, { color: palette.primary }]}>
+                      {formatBRL(chef.startingPrice)}/p
                     </Text>
                   </View>
-                  <View style={[styles.compareRowItem, { borderTopColor: palette.border }]}>
+                  <View style={[styles.compareLine, { borderTopColor: palette.border }]}>
                     <Text style={[styles.compareKey, { color: palette.textMuted }]}>Avaliação</Text>
                     <Text style={[styles.compareVal, { color: palette.text }]}>
                       ★ {chef.rating.toFixed(2)} ({chef.reviewCount})
                     </Text>
                   </View>
-                  <View style={[styles.compareRowItem, { borderTopColor: palette.border }]}>
-                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Experiência</Text>
+                  <View style={[styles.compareLine, { borderTopColor: palette.border }]}>
+                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Distância</Text>
                     <Text style={[styles.compareVal, { color: palette.text }]}>
-                      {chef.yearsExperience} anos · {chef.completedEvents} eventos
+                      {chef.distanceKm} km
                     </Text>
                   </View>
-                  <View style={[styles.compareRowItem, { borderTopColor: palette.border }]}>
-                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Resposta</Text>
-                    <Text style={[styles.compareVal, { color: palette.text }]}>{chef.responseTime}</Text>
-                  </View>
-                  <View style={[styles.compareRowItem, { borderTopColor: palette.border }]}>
-                    <Text style={[styles.compareKey, { color: palette.textMuted }]}>Especialidade</Text>
-                    <Text style={[styles.compareVal, { color: palette.text }]} numberOfLines={2}>
-                      {chef.specialties.slice(0, 2).join(', ')}
-                    </Text>
-                  </View>
-
-                  <DuButton
+                  <Button
                     label="Contratar"
                     size="sm"
                     fullWidth
@@ -521,7 +501,7 @@ export default function ClientExploreScreen() {
                     }}
                   />
                   <Pressable onPress={() => toggleCompareChef(chef.id)}>
-                    <Text style={[styles.removeLink, { color: palette.danger }]}>Remover</Text>
+                    <Text style={[styles.removeTxt, { color: palette.danger }]}>Remover</Text>
                   </Pressable>
                 </View>
               ))}
@@ -535,256 +515,96 @@ export default function ClientExploreScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  topBar: {
-    borderBottomWidth: 1,
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-    alignItems: 'center',
-  },
-  topInner: {
-    width: '100%',
-    maxWidth: 960,
-    gap: 12,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  pageTitle: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 23,
-  },
-  pageSub: {
-    fontFamily: Fonts.sans,
-    fontSize: 12.5,
-  },
-  viewToggle: {
-    flexDirection: 'row',
-    padding: 3,
-    borderRadius: Radii.pill,
-  },
-  toggleBtn: {
+  header: { borderBottomWidth: 1, paddingHorizontal: 16, paddingBottom: 12, alignItems: 'center' },
+  headerInner: { width: '100%', maxWidth: 980, gap: 12 },
+  topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  pageTitle: { fontFamily: Fonts.bold, fontSize: 24 },
+  pageSub: { fontFamily: Fonts.regular, fontSize: 13.5 },
+  helperBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: Radii.pill,
+    borderWidth: 1,
   },
-  toggleTxt: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-  },
-  searchRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  searchInputWrap: {
+  helperBtnTxt: { fontFamily: Fonts.semiBold, fontSize: 13 },
+  viewSeg: { flexDirection: 'row', padding: 3, borderRadius: Radii.md, gap: 2 },
+  viewTab: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: Radii.sm },
+  searchRow: { flexDirection: 'row', gap: 8 },
+  searchWrap: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 13,
+    height: 46,
     borderRadius: Radii.md,
     borderWidth: 1,
-    height: 44,
   },
-  searchInput: {
-    flex: 1,
-    fontFamily: Fonts.sans,
-    fontSize: 14,
-  },
+  searchInput: { flex: 1, fontFamily: Fonts.regular, fontSize: 15 },
   filterBtn: {
-    width: 44,
-    height: 44,
+    width: 46,
+    height: 46,
     borderRadius: Radii.md,
     borderWidth: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    flexDirection: 'row',
     gap: 3,
   },
-  filterBadgeTxt: {
-    color: '#C9A66B',
-    fontFamily: Fonts.sansBold,
-    fontSize: 12,
-  },
-  chipsRow: {
-    gap: 8,
-    paddingRight: 16,
-  },
-  listScroll: {
-    padding: 16,
-    paddingBottom: 100,
-    alignItems: 'center',
-  },
-  listContainer: {
-    width: '100%',
-    maxWidth: 960,
-    gap: 16,
-  },
-  mapCanvas: {
-    height: 320,
-    borderRadius: Radii.xl,
-    borderWidth: 1,
-    overflow: 'hidden',
-    position: 'relative',
-  },
-  mapRoadH: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 12,
-    opacity: 0.75,
-  },
-  mapRoadV: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 12,
-    opacity: 0.75,
-  },
-  mapPark: {
-    position: 'absolute',
-    right: 18,
-    bottom: 18,
-    width: 120,
-    height: 70,
-    borderRadius: 16,
-    backgroundColor: 'rgba(29, 111, 78, 0.22)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapParkLabel: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 10,
-    color: '#1D6F4E',
-  },
-  mapHeaderPill: {
-    position: 'absolute',
-    top: 12,
-    left: 12,
-    zIndex: 30,
-  },
+  filterCount: { fontFamily: Fonts.bold, fontSize: 13 },
+  chipsRow: { gap: 8, paddingRight: 16 },
+  scroll: { padding: 16, paddingBottom: 100, alignItems: 'center' },
+  container: { width: '100%', maxWidth: 980, gap: 16 },
+  grid: { gap: 18 },
+  gridWide: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
+  gridCell: { width: '48.5%' },
+  mapBox: { height: 340, borderRadius: Radii.lg, borderWidth: 1, overflow: 'hidden', position: 'relative' },
+  roadH: { position: 'absolute', left: 0, right: 0, height: 10 },
+  roadV: { position: 'absolute', top: 0, bottom: 0, width: 10 },
+  mapTag: { position: 'absolute', top: 12, left: 12, zIndex: 30 },
   mapPin: {
     position: 'absolute',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: Radii.pill,
     borderWidth: 1.5,
   },
-  mapPinText: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 11.5,
-  },
-  compareFloatingBar: {
+  mapPinTxt: { fontFamily: Fonts.bold, fontSize: 12.5 },
+  compareBar: {
     position: 'absolute',
     bottom: 14,
     left: 16,
     right: 16,
-    maxWidth: 680,
+    maxWidth: 640,
     alignSelf: 'center',
     borderRadius: Radii.lg,
     borderWidth: 1,
     padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
-  compareBarTitle: {
-    color: '#FAF8F4',
-    fontFamily: Fonts.sansBold,
-    fontSize: 13.5,
-  },
-  compareBarSub: {
-    color: 'rgba(250,248,244,0.75)',
-    fontFamily: Fonts.sans,
-    fontSize: 11.5,
-  },
-  compareClearTxt: {
-    color: '#C9A66B',
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-  },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-  },
-  modalSheet: {
-    width: '100%',
-    maxWidth: 580,
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderWidth: 1,
-    padding: 20,
-    gap: 18,
-  },
-  compareSheet: {
-    width: '100%',
-    maxWidth: 720,
-    borderTopLeftRadius: Radii.xl,
-    borderTopRightRadius: Radii.xl,
-    borderWidth: 1,
-    padding: 20,
-    gap: 16,
-    maxHeight: '85%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  modalTitle: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 20,
-  },
-  filterGroup: { gap: 8 },
-  filterLabel: { fontFamily: Fonts.sansSemiBold, fontSize: 14 },
-  filterChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  modalFooter: { flexDirection: 'row', gap: 10, marginTop: 4 },
-  compareCol: {
-    width: 210,
-    borderRadius: Radii.lg,
-    borderWidth: 1,
-    padding: 14,
-    gap: 8,
-    alignItems: 'center',
-  },
-  compareAvatar: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-  },
-  compareName: {
-    fontFamily: Fonts.displayBold,
-    fontSize: 15,
-    textAlign: 'center',
-  },
-  compareSub: {
-    fontFamily: Fonts.sans,
-    fontSize: 11.5,
-  },
-  compareRowItem: {
-    width: '100%',
-    borderTopWidth: 1,
-    paddingTop: 7,
-  },
-  compareKey: {
-    fontFamily: Fonts.sans,
-    fontSize: 10.5,
-    textTransform: 'uppercase',
-  },
-  compareVal: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12.5,
-    marginTop: 2,
-  },
-  removeLink: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-    marginTop: 2,
-  },
+  compareBarTitle: { fontFamily: Fonts.bold, fontSize: 14 },
+  compareBarSub: { color: '#9CA3AF', fontFamily: Fonts.regular, fontSize: 12.5 },
+  compareClear: { color: '#86EFAC', fontFamily: Fonts.semiBold, fontSize: 13 },
+  modalBackdrop: { flex: 1, justifyContent: 'flex-end', alignItems: 'center' },
+  modalSheet: { width: '100%', maxWidth: 560, borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, borderWidth: 1, padding: 20, gap: 18 },
+  compareSheet: { width: '100%', maxWidth: 700, borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, borderWidth: 1, padding: 20, gap: 16 },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  modalTitle: { fontFamily: Fonts.bold, fontSize: 19 },
+  filterBlock: { gap: 8 },
+  filterLbl: { fontFamily: Fonts.semiBold, fontSize: 14 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  modalFooter: { flexDirection: 'row', gap: 10 },
+  compareCol: { width: 200, borderRadius: Radii.lg, borderWidth: 1, padding: 14, gap: 8, alignItems: 'center' },
+  compareAvatar: { width: 58, height: 58, borderRadius: 29 },
+  compareName: { fontFamily: Fonts.bold, fontSize: 15, textAlign: 'center' },
+  compareSpec: { fontFamily: Fonts.regular, fontSize: 12.5, textAlign: 'center' },
+  compareLine: { width: '100%', borderTopWidth: 1, paddingTop: 6 },
+  compareKey: { fontFamily: Fonts.regular, fontSize: 12 },
+  compareVal: { fontFamily: Fonts.bold, fontSize: 13.5 },
+  removeTxt: { fontFamily: Fonts.semiBold, fontSize: 13, marginTop: 2 },
 });

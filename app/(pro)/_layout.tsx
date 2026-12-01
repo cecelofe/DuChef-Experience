@@ -12,33 +12,33 @@ export default function ProTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: palette.champagne,
-        tabBarInactiveTintColor: 'rgba(250,248,244,0.58)',
+        tabBarActiveTintColor: palette.primary,
+        tabBarInactiveTintColor: palette.textMuted,
         tabBarStyle: {
-          backgroundColor: '#0F2E24',
-          borderTopColor: 'rgba(201,166,107,0.28)',
+          backgroundColor: palette.surface,
+          borderTopColor: palette.border,
           borderTopWidth: 1,
           height: Platform.OS === 'ios' ? 86 : 68,
           paddingTop: 6,
           paddingBottom: Platform.OS === 'ios' ? 24 : 10,
         },
         tabBarLabelStyle: {
-          fontFamily: Fonts.sansSemiBold,
-          fontSize: 11,
+          fontFamily: Fonts.semiBold,
+          fontSize: 12,
         },
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: 'Dashboard',
+          title: 'Hoje',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'stats-chart' : 'stats-chart-outline'} size={21} color={String(color)} />
+            <Ionicons name={focused ? 'today' : 'today-outline'} size={21} color={String(color)} />
           ),
         }}
       />
       <Tabs.Screen
-        name="bookings"
+        name="agenda"
         options={{
           title: 'Agenda',
           tabBarIcon: ({ color, focused }) => (
@@ -47,29 +47,29 @@ export default function ProTabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="studio"
+        name="services"
         options={{
-          title: 'Gestão',
+          title: 'Serviços',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'briefcase' : 'briefcase-outline'} size={21} color={String(color)} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="ai"
-        options={{
-          title: 'Chef AI',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={21} color={String(color)} />
+            <Ionicons name={focused ? 'restaurant' : 'restaurant-outline'} size={21} color={String(color)} />
           ),
         }}
       />
       <Tabs.Screen
         name="messages"
         options={{
-          title: 'Clientes',
+          title: 'Mensagens',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'chatbubbles' : 'chatbubbles-outline'} size={21} color={String(color)} />
+            <Ionicons name={focused ? 'chatbubble' : 'chatbubble-outline'} size={21} color={String(color)} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="profile"
+        options={{
+          title: 'Perfil',
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons name={focused ? 'person' : 'person-outline'} size={21} color={String(color)} />
           ),
         }}
       />

@@ -13,7 +13,7 @@ export default function ClientTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: palette.mode === 'dark' ? palette.champagne : palette.forest,
+        tabBarActiveTintColor: palette.primary,
         tabBarInactiveTintColor: palette.textMuted,
         tabBarStyle: {
           backgroundColor: palette.surface,
@@ -24,8 +24,8 @@ export default function ClientTabsLayout() {
           paddingBottom: Platform.OS === 'ios' ? 24 : 10,
         },
         tabBarLabelStyle: {
-          fontFamily: Fonts.sansSemiBold,
-          fontSize: 11,
+          fontFamily: Fonts.semiBold,
+          fontSize: 12,
         },
       }}
     >
@@ -43,16 +43,16 @@ export default function ClientTabsLayout() {
         options={{
           title: 'Explorar',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'compass' : 'compass-outline'} size={22} color={String(color)} />
+            <Ionicons name={focused ? 'search' : 'search-outline'} size={22} color={String(color)} />
           ),
         }}
       />
       <Tabs.Screen
-        name="ai"
+        name="bookings"
         options={{
-          title: 'DuChef AI',
+          title: 'Reservas',
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'sparkles' : 'sparkles-outline'} size={22} color={String(color)} />
+            <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={22} color={String(color)} />
           ),
         }}
       />
@@ -62,17 +62,13 @@ export default function ClientTabsLayout() {
           title: 'Mensagens',
           tabBarBadge: unreadTotal > 0 ? unreadTotal : undefined,
           tabBarBadgeStyle: {
-            backgroundColor: palette.champagne,
-            color: '#0F2E24',
-            fontFamily: Fonts.sansBold,
-            fontSize: 10,
+            backgroundColor: palette.primary,
+            color: palette.primaryText,
+            fontFamily: Fonts.bold,
+            fontSize: 11,
           },
           tabBarIcon: ({ color, focused }) => (
-            <Ionicons
-              name={focused ? 'chatbubbles' : 'chatbubbles-outline'}
-              size={22}
-              color={String(color)}
-            />
+            <Ionicons name={focused ? 'chatbubble' : 'chatbubble-outline'} size={21} color={String(color)} />
           ),
         }}
       />

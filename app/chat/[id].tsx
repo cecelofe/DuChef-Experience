@@ -11,19 +11,24 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { DuBadge, DuButton, EmptyState, SmartImage } from '@/src/components/ui/Primitives';
+import {
+  Button,
+  CleanImage,
+  EmptyState,
+  StatusPill,
+} from '@/src/components/ui/CleanPrimitives';
 import { FOOD_PHOTOS } from '@/src/data/photos';
 import { useDuChef } from '@/src/store/DuChefContext';
-import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
+import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
-const SAMPLE_CHAT_PHOTOS = [
+const SAMPLE_PHOTOS = [
   { label: 'Tagliolini Trufado', url: FOOD_PHOTOS.trufflePasta },
   { label: 'Parrilla na Brasa', url: FOOD_PHOTOS.churrascoPicanha },
-  { label: 'Omakase Especial', url: FOOD_PHOTOS.sushiOmakase },
-  { label: 'Mesa Romântica', url: FOOD_PHOTOS.romanticDinner },
+  { label: 'Sushi Omakase', url: FOOD_PHOTOS.sushiOmakase },
+  { label: 'Mesa Posta', url: FOOD_PHOTOS.romanticDinner },
 ];
 
-export default function ChatRoomScreen() {
+export default function CleanChatScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -32,6 +37,7 @@ export default function ChatRoomScreen() {
     role,
     conversations,
     chefs,
+    bookings,
     sendMessage,
     acceptProposalInChat,
     markConversationRead,
@@ -41,11 +47,14 @@ export default function ChatRoomScreen() {
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const conv = conversations.find((c) => c.id === id);
   const chef = chefs.find((c) => c.id === conv?.chefId);
+  const relatedBooking = bookings.find(
+    (b) => b.chefId === conv?.chefId && b.clientName === conv?.clientName
+  );
 
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
-  const [photoPicker, setPhotoPicker] = useState(false);
+  const [photoModal, setPhotoModal] = useState(false);
 
   useEffect(() => {
     if (conv && conv.unreadCount > 0) {
@@ -57,9 +66,9 @@ export default function ChatRoomScreen() {
     return (
       <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
         <EmptyState
-          icon="chatbubbles-outline"
+          icon="chatbubble-outline"
           title="Conversa não encontrada"
-          description="Volte para a central de mensagens para escolher uma conversa."
+          description="Volte para a lista de mensagens."
           actionLabel="Voltar"
           onAction={() => router.back()}
         />
@@ -77,60 +86,54 @@ export default function ChatRoomScreen() {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  const handleSendVoice = () => {
+  const handleVoice = () => {
     if (recording) {
       setRecording(false);
       sendMessage(conv.id, {
         sender: senderRole,
         kind: 'voice',
-        text: 'Mensagem de voz demonstrativa',
-        voiceDurationSec: 18,
+        text: 'Áudio demonstrativo',
+        voiceDurationSec: 16,
       });
-      showToast('Áudio enviado (Demo)', 'Mensagem de voz demonstrativa entregue.', 'info');
-      setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+      showToast('Áudio enviado', undefined, 'info');
     } else {
       setRecording(true);
     }
   };
 
-  const handleShareMenu = () => {
+  const handleSendMenu = () => {
     const menu = chef.menus[0];
-    if (!menu) return;
     sendMessage(conv.id, {
       sender: senderRole,
       kind: 'menu',
-      text: `Compartilhei o cardápio ${menu.title}`,
+      text: `Cardápio ${menu.title}`,
       menuData: {
         title: menu.title,
         pricePerGuest: menu.pricePerGuest,
         courses: menu.courses,
       },
     });
-    showToast('Cardápio compartilhado', menu.title);
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
-  const handleShareProposal = () => {
+  const handleSendProposal = () => {
     const menu = chef.menus[0];
     sendMessage(conv.id, {
       sender: senderRole,
       kind: 'proposal',
-      text: 'Enviei uma proposta personalizada para confirmação:',
+      text: 'Proposta comercial enviada:',
       proposalData: {
-        title: menu?.title ?? 'Menu Autoral Exclusivo',
-        date: '05/12/2026 · 20:00',
-        guests: 6,
-        totalPrice: (menu?.pricePerGuest ?? chef.startingPrice) * 6 + 180,
+        title: menu.title,
+        date: '12/12/2026 · 20:00',
+        guests: 8,
+        totalPrice: menu.pricePerGuest * 8 + 160,
         status: 'enviada',
       },
     });
-    showToast('Proposta enviada!', 'O destinatário pode aceitar direto no chat.');
-    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   };
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
-      {/* Chat Header */}
+      {/* Top Bar */}
       <View
         style={[
           styles.header,
@@ -142,73 +145,68 @@ export default function ChatRoomScreen() {
         ]}
       >
         <View style={styles.headerInner}>
-          <Pressable onPress={() => router.back()} style={styles.iconBtn}>
+          <Pressable onPress={() => router.back()} style={styles.backBtn}>
             <Ionicons name="arrow-back" size={21} color={palette.text} />
           </Pressable>
-          <SmartImage
+          <CleanImage
             uri={senderRole === 'pro' ? conv.clientAvatar : chef.avatar}
             style={styles.avatar}
           />
-          <Pressable
-            onPress={() => {
-              if (senderRole === 'client') router.push(`/chef/${chef.id}`);
-            }}
-            style={{ flex: 1 }}
-          >
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <Text style={[styles.headerName, { color: palette.text }]} numberOfLines={1}>
-                {senderRole === 'pro' ? conv.clientName : chef.name}
-              </Text>
-              {senderRole === 'client' && chef.verified ? (
-                <Ionicons name="shield-checkmark" size={14} color={palette.champagne} />
-              ) : null}
-            </View>
-            <Text style={[styles.headerStatus, { color: palette.success }]}>
-              Online agora · Resposta em {chef.responseTime}
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.headerName, { color: palette.text }]} numberOfLines={1}>
+              {senderRole === 'pro' ? conv.clientName : chef.name}
             </Text>
-          </Pressable>
+            <Text style={[styles.headerSub, { color: palette.textMuted }]}>
+              Responde em {chef.responseTime}
+            </Text>
+          </View>
           {senderRole === 'client' ? (
-            <DuButton
+            <Button
               label="Contratar"
               size="sm"
-              variant="gold"
               onPress={() => router.push({ pathname: '/booking/new', params: { chefId: chef.id } })}
             />
           ) : null}
         </View>
+
+        {/* Booking Context Bar */}
+        {relatedBooking ? (
+          <Pressable
+            onPress={() => router.push(`/booking/${relatedBooking.id}`)}
+            style={[styles.bookingStrip, { backgroundColor: palette.surfaceSecondary }]}
+          >
+            <Ionicons name="calendar-outline" size={15} color={palette.primary} />
+            <Text style={[styles.bookingStripTxt, { color: palette.text }]} numberOfLines={1}>
+              Reserva {relatedBooking.code} · {formatDateBR(relatedBooking.date)} · {relatedBooking.guests} pessoas
+            </Text>
+            <Text style={[styles.bookingLink, { color: palette.primary }]}>Ver</Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {/* Messages Stream */}
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={styles.messagesScroll}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
-          <View style={styles.demoPillRow}>
-            <DuBadge label="Chat Demonstrativo com Respostas Automáticas" tone="muted" />
-          </View>
-
           {conv.messages.map((msg) => {
             const isMine = msg.sender === senderRole;
             return (
-              <View
-                key={msg.id}
-                style={[styles.msgRow, isMine ? styles.msgRowRight : styles.msgRowLeft]}
-              >
+              <View key={msg.id} style={[styles.msgRow, isMine ? styles.right : styles.left]}>
                 <View
                   style={[
                     styles.bubble,
                     {
-                      backgroundColor: isMine ? palette.forest : palette.card,
-                      borderColor: isMine ? palette.forest : palette.border,
+                      backgroundColor: isMine ? palette.primary : palette.surfaceSecondary,
+                      borderColor: isMine ? palette.primary : palette.border,
                     },
                   ]}
                 >
                   {msg.kind === 'image' && msg.imageUrl ? (
                     <View style={{ gap: 6 }}>
-                      <SmartImage uri={msg.imageUrl} style={styles.chatImage} />
-                      <Text style={[styles.msgText, { color: isMine ? '#FAF8F4' : palette.text }]}>
+                      <CleanImage uri={msg.imageUrl} style={styles.chatImg} />
+                      <Text style={[styles.msgTxt, { color: isMine ? palette.primaryText : palette.text }]}>
                         {msg.text}
                       </Text>
                     </View>
@@ -216,89 +214,56 @@ export default function ChatRoomScreen() {
 
                   {msg.kind === 'voice' ? (
                     <Pressable
-                      onPress={() =>
-                        setPlayingVoiceId((cur) => (cur === msg.id ? null : msg.id))
-                      }
-                      style={styles.voiceBox}
+                      onPress={() => setPlayingVoiceId((cur) => (cur === msg.id ? null : msg.id))}
+                      style={styles.voiceRow}
                     >
-                      <View style={styles.voicePlayBtn}>
-                        <Ionicons
-                          name={playingVoiceId === msg.id ? 'pause' : 'play'}
-                          size={16}
-                          color="#0F2E24"
-                        />
-                      </View>
-                      <View style={{ flex: 1, gap: 4 }}>
-                        <View style={styles.waveRow}>
-                          {[10, 18, 12, 22, 16, 8, 20, 14, 18, 10, 15, 9].map((h, i) => (
-                            <View
-                              key={i}
-                              style={[
-                                styles.waveBar,
-                                {
-                                  height: h,
-                                  backgroundColor:
-                                    playingVoiceId === msg.id
-                                      ? '#C9A66B'
-                                      : isMine
-                                        ? 'rgba(250,248,244,0.65)'
-                                        : palette.textMuted,
-                                },
-                              ]}
-                            />
-                          ))}
-                        </View>
-                        <Text
-                          style={[
-                            styles.voiceCaption,
-                            { color: isMine ? 'rgba(250,248,244,0.8)' : palette.textMuted },
-                          ]}
-                        >
-                          {playingVoiceId === msg.id ? 'Reproduzindo áudio...' : `Áudio · 0:${msg.voiceDurationSec ?? 22}`}
-                        </Text>
-                      </View>
+                      <Ionicons
+                        name={playingVoiceId === msg.id ? 'pause-circle' : 'play-circle'}
+                        size={28}
+                        color={isMine ? palette.primaryText : palette.primary}
+                      />
+                      <Text style={[styles.msgTxt, { color: isMine ? palette.primaryText : palette.text }]}>
+                        {playingVoiceId === msg.id
+                          ? 'Reproduzindo áudio...'
+                          : `Áudio · 0:${msg.voiceDurationSec ?? 18}`}
+                      </Text>
                     </Pressable>
                   ) : null}
 
                   {msg.kind === 'menu' && msg.menuData ? (
-                    <View style={[styles.richCard, { backgroundColor: palette.background, borderColor: palette.champagne }]}>
-                      <DuBadge label="Cardápio Compartilhado" tone="gold" icon="restaurant" />
-                      <Text style={[styles.richTitle, { color: palette.text }]}>
-                        {msg.menuData.title}
-                      </Text>
+                    <View style={[styles.richCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <StatusPill label="Cardápio" tone="primary" />
+                      <Text style={[styles.richTitle, { color: palette.text }]}>{msg.menuData.title}</Text>
                       {msg.menuData.courses.map((c) => (
-                        <Text key={c} style={[styles.richBullet, { color: palette.textSecondary }]}>
+                        <Text key={c} style={[styles.richSub, { color: palette.textSecondary }]}>
                           • {c}
                         </Text>
                       ))}
-                      <Text style={[styles.richPrice, { color: palette.forest }]}>
+                      <Text style={[styles.richPrice, { color: palette.primary }]}>
                         {formatBRL(msg.menuData.pricePerGuest)}/pessoa
                       </Text>
                     </View>
                   ) : null}
 
                   {msg.kind === 'proposal' && msg.proposalData ? (
-                    <View style={[styles.richCard, { backgroundColor: palette.background, borderColor: palette.champagne }]}>
+                    <View style={[styles.richCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                       <View style={styles.rowBetween}>
-                        <DuBadge label="Proposta Comercial" tone="forest" icon="document-text" />
-                        <DuBadge
-                          label={msg.proposalData.status === 'aceita' ? 'Aceita' : 'Aguardando'}
-                          tone={msg.proposalData.status === 'aceita' ? 'success' : 'gold'}
+                        <StatusPill label="Orçamento" tone="info" />
+                        <StatusPill
+                          label={msg.proposalData.status === 'aceita' ? 'Aceito' : 'Pendente'}
+                          tone={msg.proposalData.status === 'aceita' ? 'success' : 'warning'}
                         />
                       </View>
-                      <Text style={[styles.richTitle, { color: palette.text }]}>
-                        {msg.proposalData.title}
-                      </Text>
-                      <Text style={[styles.richBullet, { color: palette.textSecondary }]}>
+                      <Text style={[styles.richTitle, { color: palette.text }]}>{msg.proposalData.title}</Text>
+                      <Text style={[styles.richSub, { color: palette.textSecondary }]}>
                         {msg.proposalData.date} · {msg.proposalData.guests} convidados
                       </Text>
-                      <Text style={[styles.richPrice, { color: palette.forest }]}>
-                        Total: {formatBRL(msg.proposalData.totalPrice)}
+                      <Text style={[styles.richPrice, { color: palette.primary }]}>
+                        {formatBRL(msg.proposalData.totalPrice)}
                       </Text>
                       {msg.proposalData.status !== 'aceita' ? (
-                        <DuButton
-                          label="Aceitar proposta"
-                          variant="gold"
+                        <Button
+                          label="Aceitar orçamento"
                           size="sm"
                           onPress={() => acceptProposalInChat(conv.id, msg.id)}
                         />
@@ -307,7 +272,7 @@ export default function ChatRoomScreen() {
                   ) : null}
 
                   {msg.kind === 'text' ? (
-                    <Text style={[styles.msgText, { color: isMine ? '#FAF8F4' : palette.text }]}>
+                    <Text style={[styles.msgTxt, { color: isMine ? palette.primaryText : palette.text }]}>
                       {msg.text}
                     </Text>
                   ) : null}
@@ -315,8 +280,8 @@ export default function ChatRoomScreen() {
                   <View style={styles.metaRow}>
                     <Text
                       style={[
-                        styles.msgTime,
-                        { color: isMine ? 'rgba(250,248,244,0.68)' : palette.textMuted },
+                        styles.timeTxt,
+                        { color: isMine ? 'rgba(255,255,255,0.75)' : palette.textMuted },
                       ]}
                     >
                       {msg.timestamp}
@@ -325,7 +290,7 @@ export default function ChatRoomScreen() {
                       <Ionicons
                         name="checkmark-done"
                         size={14}
-                        color={msg.read ? '#C9A66B' : 'rgba(250,248,244,0.55)'}
+                        color={isMine ? 'rgba(255,255,255,0.9)' : palette.primary}
                       />
                     ) : null}
                   </View>
@@ -336,10 +301,10 @@ export default function ChatRoomScreen() {
         </View>
       </ScrollView>
 
-      {/* Rich Actions Strip + Input Composer */}
+      {/* Composer */}
       <View
         style={[
-          styles.composerWrap,
+          styles.composer,
           {
             backgroundColor: palette.surface,
             borderTopColor: palette.border,
@@ -350,45 +315,40 @@ export default function ChatRoomScreen() {
         <View style={styles.composerInner}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
             <Pressable
-              onPress={() => setPhotoPicker(true)}
-              style={[styles.actionChip, { backgroundColor: palette.surfaceMuted }]}
+              onPress={() => setPhotoModal(true)}
+              style={[styles.actionBtn, { backgroundColor: palette.surfaceSecondary }]}
             >
-              <Ionicons name="image-outline" size={14} color={palette.forest} />
-              <Text style={[styles.actionChipTxt, { color: palette.text }]}>Enviar foto</Text>
+              <Ionicons name="image-outline" size={16} color={palette.text} />
+              <Text style={[styles.actionTxt, { color: palette.text }]}>Foto</Text>
             </Pressable>
             <Pressable
-              onPress={handleShareMenu}
-              style={[styles.actionChip, { backgroundColor: palette.surfaceMuted }]}
+              onPress={handleSendMenu}
+              style={[styles.actionBtn, { backgroundColor: palette.surfaceSecondary }]}
             >
-              <Ionicons name="restaurant-outline" size={14} color={palette.forest} />
-              <Text style={[styles.actionChipTxt, { color: palette.text }]}>Enviar cardápio</Text>
+              <Ionicons name="restaurant-outline" size={16} color={palette.text} />
+              <Text style={[styles.actionTxt, { color: palette.text }]}>Cardápio</Text>
             </Pressable>
             <Pressable
-              onPress={handleShareProposal}
-              style={[styles.actionChip, { backgroundColor: palette.surfaceMuted }]}
+              onPress={handleSendProposal}
+              style={[styles.actionBtn, { backgroundColor: palette.surfaceSecondary }]}
             >
-              <Ionicons name="document-text-outline" size={14} color={palette.forest} />
-              <Text style={[styles.actionChipTxt, { color: palette.text }]}>Enviar proposta</Text>
+              <Ionicons name="document-text-outline" size={16} color={palette.text} />
+              <Text style={[styles.actionTxt, { color: palette.text }]}>Orçamento</Text>
             </Pressable>
             <Pressable
-              onPress={handleSendVoice}
+              onPress={handleVoice}
               style={[
-                styles.actionChip,
-                { backgroundColor: recording ? palette.dangerSoft : palette.surfaceMuted },
+                styles.actionBtn,
+                { backgroundColor: recording ? palette.dangerSoft : palette.surfaceSecondary },
               ]}
             >
               <Ionicons
                 name={recording ? 'stop-circle' : 'mic-outline'}
-                size={14}
-                color={recording ? palette.danger : palette.forest}
+                size={16}
+                color={recording ? palette.danger : palette.text}
               />
-              <Text
-                style={[
-                  styles.actionChipTxt,
-                  { color: recording ? palette.danger : palette.text },
-                ]}
-              >
-                {recording ? 'Parar & enviar áudio' : 'Áudio demo'}
+              <Text style={[styles.actionTxt, { color: recording ? palette.danger : palette.text }]}>
+                {recording ? 'Enviar áudio' : 'Áudio'}
               </Text>
             </Pressable>
           </ScrollView>
@@ -398,54 +358,50 @@ export default function ChatRoomScreen() {
               value={text}
               onChangeText={setText}
               onSubmitEditing={handleSendText}
-              placeholder="Escreva sua mensagem..."
+              placeholder="Mensagem..."
               placeholderTextColor={palette.textMuted}
               style={[
                 styles.input,
-                { backgroundColor: palette.background, borderColor: palette.border, color: palette.text },
+                { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, color: palette.text },
               ]}
             />
             <Pressable
               onPress={handleSendText}
               accessibilityLabel="Enviar mensagem"
-              style={[styles.sendBtn, { backgroundColor: palette.forest }]}
+              style={[styles.sendBtn, { backgroundColor: palette.primary }]}
             >
-              <Ionicons name="send" size={17} color="#C9A66B" />
+              <Ionicons name="send" size={17} color={palette.primaryText} />
             </Pressable>
           </View>
         </View>
       </View>
 
-      {/* Simulated Photo Picker Modal */}
-      <Modal visible={photoPicker} transparent animationType="fade" onRequestClose={() => setPhotoPicker(false)}>
+      <Modal visible={photoModal} transparent animationType="fade" onRequestClose={() => setPhotoModal(false)}>
         <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
           <View style={[styles.modalSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={styles.rowBetween}>
-              <Text style={[styles.richTitle, { color: palette.text }]}>
-                Enviar foto gastronômica (Demo)
-              </Text>
-              <Pressable onPress={() => setPhotoPicker(false)} hitSlop={8}>
+              <Text style={[styles.richTitle, { color: palette.text }]}>Enviar fotografia (Demo)</Text>
+              <Pressable onPress={() => setPhotoModal(false)}>
                 <Ionicons name="close" size={22} color={palette.textSecondary} />
               </Pressable>
             </View>
             <View style={styles.photoGrid}>
-              {SAMPLE_CHAT_PHOTOS.map((item) => (
+              {SAMPLE_PHOTOS.map((p) => (
                 <Pressable
-                  key={item.label}
+                  key={p.label}
                   onPress={() => {
                     sendMessage(conv.id, {
                       sender: senderRole,
                       kind: 'image',
-                      text: `Referência enviada: ${item.label}`,
-                      imageUrl: item.url,
+                      text: p.label,
+                      imageUrl: p.url,
                     });
-                    setPhotoPicker(false);
-                    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
+                    setPhotoModal(false);
                   }}
-                  style={styles.photoChoice}
+                  style={{ width: '48%', gap: 4 }}
                 >
-                  <SmartImage uri={item.url} style={styles.photoChoiceImg} />
-                  <Text style={[styles.photoChoiceLbl, { color: palette.text }]}>{item.label}</Text>
+                  <CleanImage uri={p.url} style={{ width: '100%', height: 100, borderRadius: Radii.md }} />
+                  <Text style={[styles.actionTxt, { color: palette.text }]}>{p.label}</Text>
                 </Pressable>
               ))}
             </View>
@@ -458,44 +414,39 @@ export default function ChatRoomScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: { borderBottomWidth: 1, paddingHorizontal: 14, paddingBottom: 12, alignItems: 'center' },
+  header: { borderBottomWidth: 1, paddingHorizontal: 14, paddingBottom: 10, alignItems: 'center', gap: 10 },
   headerInner: { width: '100%', maxWidth: 820, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  iconBtn: { padding: 6 },
+  backBtn: { padding: 6 },
   avatar: { width: 42, height: 42, borderRadius: 21 },
-  headerName: { fontFamily: Fonts.sansBold, fontSize: 15 },
-  headerStatus: { fontFamily: Fonts.sansMedium, fontSize: 11.5 },
+  headerName: { fontFamily: Fonts.bold, fontSize: 16 },
+  headerSub: { fontFamily: Fonts.regular, fontSize: 12.5 },
+  bookingStrip: { width: '100%', maxWidth: 820, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: Radii.md },
+  bookingStripTxt: { flex: 1, fontFamily: Fonts.medium, fontSize: 13 },
+  bookingLink: { fontFamily: Fonts.bold, fontSize: 13 },
   messagesScroll: { padding: 16, paddingBottom: 24, alignItems: 'center' },
   container: { width: '100%', maxWidth: 820, gap: 12 },
-  demoPillRow: { alignItems: 'center', marginBottom: 4 },
   msgRow: { width: '100%' },
-  msgRowRight: { alignItems: 'flex-end' },
-  msgRowLeft: { alignItems: 'flex-start' },
-  bubble: { maxWidth: '84%', borderRadius: Radii.lg, borderWidth: 1, padding: 12, gap: 6 },
-  msgText: { fontFamily: Fonts.sans, fontSize: 14, lineHeight: 20 },
-  chatImage: { width: 220, height: 145, borderRadius: Radii.md },
-  voiceBox: { flexDirection: 'row', alignItems: 'center', gap: 10, minWidth: 200 },
-  voicePlayBtn: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#C9A66B', alignItems: 'center', justifyContent: 'center' },
-  waveRow: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 24 },
-  waveBar: { width: 3, borderRadius: 2 },
-  voiceCaption: { fontFamily: Fonts.sansMedium, fontSize: 11 },
-  richCard: { borderRadius: Radii.md, borderWidth: 1, padding: 12, gap: 6, minWidth: 230 },
-  richTitle: { fontFamily: Fonts.displayBold, fontSize: 16 },
-  richBullet: { fontFamily: Fonts.sans, fontSize: 12.5, lineHeight: 18 },
-  richPrice: { fontFamily: Fonts.sansBold, fontSize: 15, marginTop: 2 },
+  right: { alignItems: 'flex-end' },
+  left: { alignItems: 'flex-start' },
+  bubble: { maxWidth: '82%', borderRadius: Radii.lg, borderWidth: 1, padding: 12, gap: 6 },
+  msgTxt: { fontFamily: Fonts.regular, fontSize: 15, lineHeight: 21 },
+  chatImg: { width: 220, height: 145, borderRadius: Radii.md },
+  voiceRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 170 },
+  richCard: { borderRadius: Radii.md, borderWidth: 1, padding: 12, gap: 6, minWidth: 220 },
+  richTitle: { fontFamily: Fonts.bold, fontSize: 15.5 },
+  richSub: { fontFamily: Fonts.regular, fontSize: 13.5, lineHeight: 19 },
+  richPrice: { fontFamily: Fonts.bold, fontSize: 15 },
   metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 4 },
-  msgTime: { fontFamily: Fonts.sans, fontSize: 10.5 },
-  composerWrap: { borderTopWidth: 1, paddingHorizontal: 14, paddingTop: 10, alignItems: 'center' },
+  timeTxt: { fontFamily: Fonts.regular, fontSize: 11.5 },
+  composer: { borderTopWidth: 1, paddingHorizontal: 14, paddingTop: 10, alignItems: 'center' },
   composerInner: { width: '100%', maxWidth: 820, gap: 10 },
-  actionChip: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 11, paddingVertical: 6, borderRadius: Radii.pill },
-  actionChipTxt: { fontFamily: Fonts.sansSemiBold, fontSize: 12 },
+  actionBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 7, borderRadius: Radii.pill },
+  actionTxt: { fontFamily: Fonts.medium, fontSize: 13 },
   inputRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  input: { flex: 1, borderWidth: 1, borderRadius: Radii.pill, paddingHorizontal: 15, paddingVertical: 10, fontFamily: Fonts.sans, fontSize: 14 },
+  input: { flex: 1, borderWidth: 1, borderRadius: Radii.pill, paddingHorizontal: 16, paddingVertical: 10, fontFamily: Fonts.regular, fontSize: 15 },
   sendBtn: { width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalSheet: { width: '100%', maxWidth: 460, borderRadius: Radii.xl, borderWidth: 1, padding: 18, gap: 14 },
+  modalSheet: { width: '100%', maxWidth: 440, borderRadius: Radii.xl, borderWidth: 1, padding: 18, gap: 14 },
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   photoGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  photoChoice: { width: '48%', gap: 4 },
-  photoChoiceImg: { width: '100%', height: 105, borderRadius: Radii.md },
-  photoChoiceLbl: { fontFamily: Fonts.sansSemiBold, fontSize: 12 },
 });

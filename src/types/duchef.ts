@@ -7,7 +7,7 @@ export interface Category {
   description: string;
   icon: string;
   image: string;
-  featured: boolean;
+  homePrimary: boolean;
   active: boolean;
 }
 
@@ -25,16 +25,17 @@ export interface ChefMenu {
 export interface Chef {
   id: string;
   name: string;
-  title: string;
+  specialty: string;
   bio: string;
   avatar: string;
   coverImage: string;
   city: string;
   neighborhood: string;
   distanceKm: number;
-  mapX: number; // 0-100 percentage on demo neighborhood map
-  mapY: number; // 0-100 percentage on demo neighborhood map
-  verified: boolean;
+  mapX: number;
+  mapY: number;
+  /** Demo curation indicator — never represents real platform verification */
+  demoCurated: boolean;
   approvalStatus: 'approved' | 'pending' | 'suspended';
   rating: number;
   reviewCount: number;
@@ -42,17 +43,14 @@ export interface Chef {
   completedEvents: number;
   responseTime: string;
   availableToday: boolean;
-  featured: boolean;
+  recommended: boolean;
   startingPrice: number;
-  priceTier: 1 | 2 | 3;
-  categories: string[]; // Category IDs
+  ingredientPolicy: string;
+  categories: string[];
   specialties: string[];
   languages: string[];
   credentials: string[];
-  videoTitle: string;
-  videoDuration: string;
-  videoTranscript: string;
-  availableDates: string[]; // YYYY-MM-DD
+  availableDates: string[];
   menus: ChefMenu[];
   services: string[];
 }
@@ -68,7 +66,6 @@ export interface Dish {
   priceEstimate: number;
   prepTimeMin: number;
   dietaryTags: string[];
-  signature?: boolean;
 }
 
 export interface Experience {
@@ -85,9 +82,7 @@ export interface Experience {
   duration: string;
   rating: number;
   locationLabel: string;
-  highlights: string[];
   included: string[];
-  badge: string;
 }
 
 export interface Review {
@@ -130,6 +125,7 @@ export interface Booking {
   serviceType: string;
   menuId: string;
   menuTitle: string;
+  selectedDishIds: string[];
   date: string;
   time: string;
   guests: number;
@@ -151,6 +147,23 @@ export interface Booking {
   reviewed?: boolean;
 }
 
+export interface QuoteProposal {
+  id: string;
+  code: string;
+  chefId: string;
+  clientName: string;
+  serviceType: string;
+  date: string;
+  time: string;
+  guests: number;
+  address: string;
+  dietaryNotes: string;
+  estimatedTotal: number;
+  chefNote: string;
+  status: 'solicitado' | 'enviada' | 'aceita' | 'recusada';
+  createdAt: string;
+}
+
 export type MessageKind = 'text' | 'image' | 'voice' | 'proposal' | 'menu';
 
 export interface ChatMessage {
@@ -163,6 +176,7 @@ export interface ChatMessage {
   imageUrl?: string;
   voiceDurationSec?: number;
   proposalData?: {
+    proposalId?: string;
     title: string;
     date: string;
     guests: number;
@@ -181,6 +195,7 @@ export interface Conversation {
   chefId: string;
   clientName: string;
   clientAvatar: string;
+  bookingCode?: string;
   unreadCount: number;
   lastUpdated: string;
   messages: ChatMessage[];
@@ -193,7 +208,6 @@ export interface AppNotification {
   time: string;
   read: boolean;
   audience: 'client' | 'pro' | 'all';
-  type: 'booking' | 'message' | 'promo' | 'system';
   route?: string;
 }
 
@@ -225,8 +239,29 @@ export interface AdminClient {
   joinedAt: string;
   bookingsCount: number;
   totalSpent: number;
-  tier: 'Standard' | 'Signature' | 'Private';
   status: 'ativo' | 'inativo';
+}
+
+export interface AdminPayout {
+  id: string;
+  chefId: string;
+  chefName: string;
+  bookingCode: string;
+  grossAmount: number;
+  commissionAmount: number;
+  netAmount: number;
+  date: string;
+  status: 'pendente' | 'pago';
+}
+
+export interface SupportTicket {
+  id: string;
+  requester: string;
+  role: 'Cliente' | 'Chef';
+  subject: string;
+  priority: 'baixa' | 'media' | 'alta';
+  date: string;
+  status: 'aberto' | 'respondido' | 'fechado';
 }
 
 export interface AdminReport {
@@ -276,8 +311,7 @@ export interface UserProfile {
   city: string;
   neighborhood: string;
   address: string;
-  preferences: string[]; // Category IDs
-  onboardingCompleted: boolean;
+  preferences: string[];
 }
 
 export interface ProSettings {
@@ -292,6 +326,6 @@ export interface ProSettings {
 
 export interface PlatformSettings {
   commissionPercent: number;
-  autoApproveVerified: boolean;
-  demoModeLabel: string;
+  autoApproveDemo: boolean;
+  maintenanceMode: boolean;
 }
