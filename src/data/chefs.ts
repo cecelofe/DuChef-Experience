@@ -1,8 +1,39 @@
 import { Chef } from '@/src/types/duchef';
+import { getNextWeekdayIsoDate, getRelativeIsoDate } from '@/src/utils/dates';
 import { CHEF_PORTRAITS, FOOD_PHOTOS } from './photos';
 
-const DATES_A = ['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-19', '2026-12-20'];
-const DATES_B = ['2026-12-06', '2026-12-07', '2026-12-08', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-20', '2026-12-21'];
+function buildRelativeDatesA(): string[] {
+  const set = new Set<string>([
+    getRelativeIsoDate(1),
+    getRelativeIsoDate(2),
+    getRelativeIsoDate(3),
+    getNextWeekdayIsoDate(5),
+    getNextWeekdayIsoDate(6),
+    getNextWeekdayIsoDate(0),
+    getRelativeIsoDate(8),
+    getRelativeIsoDate(10),
+    getRelativeIsoDate(13),
+    getRelativeIsoDate(14),
+  ]);
+  return Array.from(set).sort();
+}
+
+function buildRelativeDatesB(): string[] {
+  const set = new Set<string>([
+    getRelativeIsoDate(2),
+    getRelativeIsoDate(4),
+    getNextWeekdayIsoDate(6),
+    getNextWeekdayIsoDate(0),
+    getRelativeIsoDate(9),
+    getRelativeIsoDate(12),
+    getRelativeIsoDate(15),
+    getRelativeIsoDate(16),
+  ]);
+  return Array.from(set).sort();
+}
+
+const DATES_A = buildRelativeDatesA();
+const DATES_B = buildRelativeDatesB();
 
 interface ChefSeedSpec {
   id: string;
@@ -793,6 +824,18 @@ export const CHEFS: Chef[] = SPECS.map((s, idx) => ({
   availableToday: s.availableToday,
   recommended: s.recommended,
   startingPrice: s.startingPrice,
+  maxGuests: s.categories.includes('festas-e-eventos') || s.categories.includes('churrasqueiro')
+    ? 35
+    : s.categories.includes('jantar-romantico') && !s.categories.includes('chef-em-casa')
+      ? 6
+      : 18,
+  verifiedDietaryTags: s.categories.includes('alimentacao-saudavel')
+    ? ['Sem Glúten', 'Sem Lactose', 'Vegetariano', 'Vegano']
+    : s.categories.includes('gastronomia-japonesa')
+      ? ['Sem Lactose']
+      : s.categories.includes('confeitaria')
+        ? ['Vegetariano']
+        : [],
   ingredientPolicy:
     'Você escolhe na contratação: o chef pode levar todos os ingredientes frescos ou enviar a lista de compras com 48h de antecedência.',
   categories: s.categories,
@@ -809,7 +852,9 @@ export const CHEFS: Chef[] = SPECS.map((s, idx) => ({
       pricePerGuest: s.startingPrice,
       minGuests: s.categories.includes('jantar-romantico') ? 2 : 4,
       durationHours: 4,
-      dietaryTags: ['Adaptável para alergias'],
+      dietaryTags: s.categories.includes('alimentacao-saudavel')
+        ? ['Sem Glúten', 'Sem Lactose', 'Vegetariano']
+        : ['Personalização sob consulta'],
       courses: s.courses,
     },
     {
@@ -819,7 +864,9 @@ export const CHEFS: Chef[] = SPECS.map((s, idx) => ({
       pricePerGuest: Math.round(s.startingPrice * 1.35),
       minGuests: 2,
       durationHours: 4.5,
-      dietaryTags: ['Sem Glúten sob consulta', 'Opção Vegetariana'],
+      dietaryTags: s.categories.includes('alimentacao-saudavel')
+        ? ['Sem Glúten', 'Sem Lactose', 'Vegetariano', 'Vegano']
+        : ['Opção Vegetariana sob consulta'],
       courses: [
         'Amuse-bouche de boas-vindas do chef',
         ...s.courses,

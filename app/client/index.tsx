@@ -47,15 +47,28 @@ export default function ClientHomeScreen() {
     [categories]
   );
 
-  const recommendedChefs = useMemo(
-    () => approvedChefs.filter((c) => c.recommended).slice(0, 6),
-    [approvedChefs]
-  );
+  const recommendedChefs = useMemo(() => {
+    const cityKey = userProfile.city.toLowerCase();
+    return [...approvedChefs]
+      .filter((c) => c.recommended)
+      .sort((a, b) => {
+        const aInCity = a.city.toLowerCase() === cityKey ? 0 : 1;
+        const bInCity = b.city.toLowerCase() === cityKey ? 0 : 1;
+        return aInCity - bInCity || b.rating - a.rating;
+      })
+      .slice(0, 6);
+  }, [approvedChefs, userProfile.city]);
 
-  const nearbyChefs = useMemo(
-    () => [...approvedChefs].sort((a, b) => a.distanceKm - b.distanceKm).slice(0, 6),
-    [approvedChefs]
-  );
+  const nearbyChefs = useMemo(() => {
+    const cityKey = userProfile.city.toLowerCase();
+    return [...approvedChefs]
+      .sort((a, b) => {
+        const aInCity = a.city.toLowerCase() === cityKey ? 0 : 1;
+        const bInCity = b.city.toLowerCase() === cityKey ? 0 : 1;
+        return aInCity - bInCity || a.distanceKm - b.distanceKm;
+      })
+      .slice(0, 6);
+  }, [approvedChefs, userProfile.city]);
 
   const specialExperiences = useMemo(() => experiences.slice(0, 8), [experiences]);
 

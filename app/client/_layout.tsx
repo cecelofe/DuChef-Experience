@@ -2,12 +2,15 @@ import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts } from '@/src/theme/tokens';
 
 export default function ClientTabsLayout() {
   const { palette, conversations } = useDuChef();
+  const insets = useSafeAreaInsets();
   const unreadTotal = conversations.reduce((acc, c) => acc + c.unreadCount, 0);
+  const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 10);
 
   return (
     <Tabs
@@ -19,9 +22,9 @@ export default function ClientTabsLayout() {
           backgroundColor: palette.surface,
           borderTopColor: palette.border,
           borderTopWidth: 1,
-          height: Platform.OS === 'ios' ? 86 : 68,
+          height: 58 + bottomPad,
           paddingTop: 6,
-          paddingBottom: Platform.OS === 'ios' ? 24 : 10,
+          paddingBottom: bottomPad,
         },
         tabBarLabelStyle: {
           fontFamily: Fonts.semiBold,

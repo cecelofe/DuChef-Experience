@@ -19,9 +19,12 @@ import {
   EmptyState,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { ALLERGY_OPTIONS } from '@/src/data/seed';
+import { calculateBookingPrice } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Dish } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 export default function ChefProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -38,14 +41,16 @@ export default function ChefProfileScreen() {
     requestQuote,
     sendMessage,
     userProfile,
+    platformSettings,
     showToast,
   } = useDuChef();
 
   const chef = chefs.find((c) => c.id === id);
-  const [selectedDate, setSelectedDate] = useState(chef?.availableDates[0] ?? '2026-12-05');
+  const [selectedDate, setSelectedDate] = useState(chef?.availableDates[0] ?? getRelativeIsoDate(3));
   const [quoteModal, setQuoteModal] = useState(false);
   const [quoteGuests, setQuoteGuests] = useState('8');
   const [quoteNotes, setQuoteNotes] = useState('');
+  const [quoteAllergies, setQuoteAllergies] = useState<string[]>([]);
   const [selectedDish, setSelectedDish] = useState<Dish | null>(null);
   const [showAllReviews, setShowAllReviews] = useState(false);
 
@@ -73,33 +78,47 @@ export default function ChefProfileScreen() {
   };
 
   const handleSendQuoteRequest = () => {
-    const guestsNum = Math.max(2, parseInt(quoteGuests, 10) || 6);
-    const estimated = guestsNum * chef.startingPrice + 160;
+    const parsedGuests = Number(quoteGuests);
+    if (!Number.isInteger(parsedGuests) || parsedGuests < 1 || parsedGuests > 120) {
+      showToast('Convidados inválidos', 'Informe um número inteiro entre 1 e 120 pessoas.', 'warning');
+      return;
+    }
+    const quoteMenu = chef.menus[0];
+    const calc = calculateBookingPrice({
+      pricePerGuest: quoteMenu?.pricePerGuest ?? chef.startingPrice,
+      guests: parsedGuests,
+      ingredientProvider: 'chef',
+      addons: [],
+      distanceKm: chef.distanceKm,
+      commissionPercent: platformSettings.commissionPercent,
+      clientServiceFeePercent: platformSettings.clientServiceFeePercent,
+    });
     const prop = requestQuote({
       chefId: chef.id,
-      serviceType: chef.services[0],
+      serviceType: chef.services[0] ?? 'Jantar personalizado',
+      menuId: quoteMenu?.id,
+      menuTitle: quoteMenu?.title,
+      durationHours: quoteMenu?.durationHours,
       date: selectedDate,
       time: '20:00',
-      guests: guestsNum,
+      guests: parsedGuests,
       address: userProfile.address,
       dietaryNotes: quoteNotes.trim(),
-      estimatedTotal: estimated,
+      allergies: quoteAllergies,
+      ingredientProvider: 'chef',
+      estimatedTotal: calc.totalPrice,
     });
     const cid = ensureConversationWithChef(chef.id);
+    const restrictionSuffix =
+      quoteAllergies.length > 0 ? ` Restrições: ${quoteAllergies.join(', ')}.` : '';
     sendMessage(cid, {
       sender: 'client',
-      kind: 'proposal',
-      text: `Solicitei um orçamento (${prop.code}) para ${guestsNum} pessoas em ${formatDateBR(selectedDate)}.`,
-      proposalData: {
-        proposalId: prop.id,
-        title: `${chef.menus[0].title} (${prop.code})`,
-        date: `${formatDateBR(selectedDate)} · 20:00`,
-        guests: guestsNum,
-        totalPrice: estimated,
-        status: 'enviada',
-      },
+      kind: 'text',
+      text: `Solicitei orçamento (${prop.code}) para ${parsedGuests} pessoas em ${formatDateBR(selectedDate)} (${quoteMenu?.title ?? chef.services[0]}). Estimativa: ${formatBRL(calc.totalPrice)}.${restrictionSuffix}`,
     });
     setQuoteModal(false);
+    setQuoteAllergies([]);
+    setQuoteNotes('');
     router.push(`/chat/${cid}`);
   };
 
@@ -354,7 +373,7 @@ export default function ChefProfileScreen() {
       >
         <View style={styles.stickyInner}>
           <Button
-            label="Solicitar orçamento"
+            label="Pedir orçamento"
             variant="outline"
             onPress={() => setQuoteModal(true)}
             style={{ flex: 1 }}
@@ -367,7 +386,7 @@ export default function ChefProfileScreen() {
                 params: { chefId: chef.id, date: selectedDate },
               })
             }
-            style={{ flex: 1.2 }}
+            style={{ flex: 1 }}
           />
         </View>
       </View>
@@ -448,6 +467,23 @@ export default function ChefProfileScreen() {
               placeholderTextColor={palette.textMuted}
               style={[styles.input, { minHeight: 74, color: palette.text, borderColor: palette.border, backgroundColor: palette.surfaceSecondary }]}
             />
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Restrições alimentares</Text>
+              <View style={styles.wrapRow}>
+                {ALLERGY_OPTIONS.slice(0, 5).map((tag) => (
+                  <Chip
+                    key={tag}
+                    label={tag}
+                    selected={quoteAllergies.includes(tag)}
+                    onPress={() =>
+                      setQuoteAllergies((prev) =>
+                        prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+                      )
+                    }
+                  />
+                ))}
+              </View>
+            </View>
             <Button
               label="Enviar solicitação e abrir chat"
               onPress={handleSendQuoteRequest}

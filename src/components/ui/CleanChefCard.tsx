@@ -90,12 +90,13 @@ export function CleanChefCard({
           </Text>
 
           <View style={styles.bottomLine}>
-            <Text style={[styles.distance, { color: palette.textMuted }]}>
+            <Text style={[styles.distance, { color: palette.textMuted }]} numberOfLines={1}>
               {chef.distanceKm} km · {chef.neighborhood}
             </Text>
-            <Text style={[styles.price, { color: palette.text }]}>
+            <Text style={[styles.price, { color: palette.text }]} numberOfLines={1}>
+              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>A partir de </Text>
               {formatBRL(chef.startingPrice)}
-              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>/pessoa</Text>
+              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>/p</Text>
             </Text>
           </View>
         </View>
@@ -188,15 +189,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    gap: 8,
     marginTop: 4,
   },
   distance: {
     fontFamily: Fonts.regular,
     fontSize: 13.5,
+    flex: 1,
   },
   price: {
     fontFamily: Fonts.bold,
-    fontSize: 15.5,
+    fontSize: 15,
+    flexShrink: 0,
   },
   priceUnit: {
     fontFamily: Fonts.regular,

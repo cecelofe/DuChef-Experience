@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CATEGORIES as SEED_CATEGORIES } from '@/src/data/categories';
 import { CHEFS as SEED_CHEFS } from '@/src/data/chefs';
 import { DISHES as SEED_DISHES } from '@/src/data/dishes';
@@ -21,7 +21,26 @@ import {
   INITIAL_USER_PROFILE,
   PRO_PLANS,
 } from '@/src/data/seed';
+import {
+  BookingDraftInput,
+  generateUniqueId,
+  generateUniqueProposalCode,
+} from '@/src/services/bookingRules';
+import {
+  applyAcceptProposal,
+  applyCancelBooking,
+  applyConfirmDietaryRestrictions,
+  applyConfirmSimulatedPayment,
+  applyCreateBooking,
+  applyMarkPayoutPaid,
+  applySimulatedWithdrawal,
+  applyUpdateBookingStatus,
+  applyUpdateProposalStatus,
+  PersistedState,
+} from '@/src/services/domainStore';
+import { fromCents, toCents } from '@/src/services/pricing';
 import { darkPalette, lightPalette, ThemeMode, ThemePalette } from '@/src/theme/tokens';
+import { computeServiceScheduleWindow, formatDateIso } from '@/src/utils/dates';
 import {
   AdminClient,
   AdminDispute,
@@ -29,6 +48,7 @@ import {
   AdminReport,
   AppNotification,
   Booking,
+  BookingAddon,
   BookingStatus,
   Category,
   ChatMessage,
@@ -38,6 +58,7 @@ import {
   Coupon,
   Dish,
   Experience,
+  IngredientProvider,
   PlatformSettings,
   ProPlan,
   ProSettings,
@@ -49,37 +70,13 @@ import {
   UserRole,
 } from '@/src/types/duchef';
 
-const STORAGE_KEY = '@duchef_v2_clean_v1';
+const STORAGE_KEY = '@duchef_v2_2_certified';
 
 export interface ToastItem {
   id: string;
   title: string;
   message?: string;
   variant: 'success' | 'info' | 'warning' | 'error';
-}
-
-interface PersistedState {
-  themeMode: ThemeMode;
-  role: UserRole;
-  userProfile: UserProfile;
-  favoriteChefIds: string[];
-  compareChefIds: string[];
-  chefs: Chef[];
-  dishes: Dish[];
-  categories: Category[];
-  reviews: Review[];
-  bookings: Booking[];
-  proposals: QuoteProposal[];
-  conversations: Conversation[];
-  notifications: AppNotification[];
-  coupons: Coupon[];
-  adminClients: AdminClient[];
-  payouts: AdminPayout[];
-  supportTickets: SupportTicket[];
-  reports: AdminReport[];
-  disputes: AdminDispute[];
-  proSettings: ProSettings;
-  platformSettings: PlatformSettings;
 }
 
 function createInitialState(): PersistedState {
@@ -150,19 +147,33 @@ interface DuChefContextValue {
   clearCompareChefs: () => void;
 
   // Bookings & Quotes
-  createBooking: (booking: Omit<Booking, 'id' | 'code' | 'createdAt' | 'status'>) => Booking;
-  updateBookingStatus: (bookingId: string, status: BookingStatus) => void;
+  createBooking: (
+    booking: BookingDraftInput
+  ) => { ok: true; booking: Booking } | { ok: false; error: string };
+  updateBookingStatus: (bookingId: string, status: BookingStatus) => boolean;
+  confirmDietaryRestrictions: (bookingId: string) => { ok: boolean; message: string };
+  confirmSimulatedPayment: (bookingId: string) => { ok: boolean; message: string };
+  cancelBooking: (bookingId: string, reason?: string) => { ok: boolean; message: string };
+  acceptProposal: (
+    proposalId: string
+  ) => { ok: boolean; message: string; booking?: Booking };
   requestQuote: (input: {
     chefId: string;
     serviceType: string;
+    menuId?: string;
+    menuTitle?: string;
+    durationHours?: number;
     date: string;
     time: string;
     guests: number;
     address: string;
     dietaryNotes: string;
+    allergies?: string[];
+    ingredientProvider?: IngredientProvider;
+    addons?: BookingAddon[];
     estimatedTotal: number;
   }) => QuoteProposal;
-  updateProposalStatus: (proposalId: string, status: QuoteProposal['status']) => void;
+  updateProposalStatus: (proposalId: string, status: QuoteProposal['status']) => boolean;
   addReview: (review: Omit<Review, 'id' | 'date' | 'visible'>) => void;
 
   // Chat
@@ -171,7 +182,10 @@ interface DuChefContextValue {
     conversationId: string,
     payload: Omit<ChatMessage, 'id' | 'timestamp' | 'read'>
   ) => void;
-  acceptProposalInChat: (conversationId: string, messageId: string) => void;
+  acceptProposalInChat: (
+    conversationId: string,
+    messageId: string
+  ) => { ok: boolean; message: string; booking?: Booking };
   markConversationRead: (conversationId: string) => void;
 
   // Notifications
@@ -186,9 +200,16 @@ interface DuChefContextValue {
     chefId: string;
     clientName: string;
     serviceType: string;
+    menuId?: string;
+    menuTitle?: string;
+    durationHours?: number;
     date: string;
     time: string;
     guests: number;
+    allergies?: string[];
+    dietaryNotes?: string;
+    ingredientProvider?: IngredientProvider;
+    addons?: BookingAddon[];
     estimatedTotal: number;
     chefNote: string;
   }) => QuoteProposal;
@@ -221,14 +242,161 @@ interface DuChefContextValue {
 
 const DuChefContext = createContext<DuChefContextValue | null>(null);
 
+export function migratePersistedState(
+  parsed: Partial<PersistedState>,
+  fallback: PersistedState
+): PersistedState {
+  const bookings: Booking[] = Array.isArray(parsed.bookings)
+    ? parsed.bookings.map((b) => {
+        const legacyStatus = (b as { status?: string }).status;
+        const normalizedStatus: BookingStatus =
+          legacyStatus === 'confirmado'
+            ? 'aceito'
+            : ((legacyStatus as BookingStatus) ?? 'solicitado');
+        const baseSubtotalCents =
+          typeof b.baseSubtotalCents === 'number'
+            ? b.baseSubtotalCents
+            : toCents(b.baseSubtotal ?? 0);
+        const ingredientsCostCents =
+          typeof b.ingredientsCostCents === 'number'
+            ? b.ingredientsCostCents
+            : toCents(b.ingredientsCost ?? 0);
+        const travelFeeCents =
+          typeof b.travelFeeCents === 'number'
+            ? b.travelFeeCents
+            : toCents(b.travelFee ?? 0);
+        const addonsTotalCents =
+          typeof b.addonsTotalCents === 'number'
+            ? b.addonsTotalCents
+            : toCents(b.addonsTotal ?? 0);
+        const platformFeeCents =
+          typeof b.platformFeeCents === 'number'
+            ? b.platformFeeCents
+            : toCents(b.platformFee ?? 0);
+        const grossCents =
+          baseSubtotalCents + ingredientsCostCents + travelFeeCents + addonsTotalCents;
+        const platformCommissionCents =
+          typeof b.platformCommissionCents === 'number'
+            ? b.platformCommissionCents
+            : Math.round((grossCents * 10) / 100);
+        const discountAmountCents =
+          typeof b.discountAmountCents === 'number'
+            ? b.discountAmountCents
+            : toCents(b.discountAmount ?? 0);
+        const totalPriceCents =
+          typeof b.totalPriceCents === 'number'
+            ? b.totalPriceCents
+            : toCents(b.totalPrice ?? 0);
+        const chefNetPayoutCents =
+          typeof b.chefNetPayoutCents === 'number'
+            ? b.chefNetPayoutCents
+            : Math.max(0, grossCents - platformCommissionCents);
+
+        const sched =
+          typeof b.endTime === 'string' && typeof b.durationHours === 'number'
+            ? {
+                endTime: b.endTime,
+                durationHours: b.durationHours,
+                prepMinutes: b.prepMinutes ?? 60,
+                travelMinutes: b.travelMinutes ?? 30,
+              }
+            : computeServiceScheduleWindow({
+                startTime: b.time || '20:00',
+                durationHours: 4,
+              });
+
+        const dietaryConfirmationRequired = Boolean(b.dietaryConfirmationRequired);
+        const paymentStatus =
+          b.paymentStatus ??
+          (normalizedStatus === 'cancelado'
+            ? 'reembolsado_demo'
+            : normalizedStatus === 'pago_simulado' ||
+                normalizedStatus === 'preparo' ||
+                normalizedStatus === 'a_caminho' ||
+                normalizedStatus === 'em_andamento' ||
+                normalizedStatus === 'concluido'
+              ? 'simulado_pago'
+              : 'pendente');
+
+        return {
+          ...b,
+          status: normalizedStatus,
+          endTime: sched.endTime,
+          durationHours: sched.durationHours,
+          prepMinutes: sched.prepMinutes,
+          travelMinutes: sched.travelMinutes,
+          allergies: Array.isArray(b.allergies) ? b.allergies : [],
+          dietaryConfirmationRequired,
+          dietaryConfirmedByChef:
+            typeof b.dietaryConfirmedByChef === 'boolean'
+              ? b.dietaryConfirmedByChef
+              : !dietaryConfirmationRequired || normalizedStatus !== 'solicitado',
+          travelFee: fromCents(travelFeeCents),
+          platformCommission: fromCents(platformCommissionCents),
+          chefNetPayout: fromCents(chefNetPayoutCents),
+          baseSubtotalCents,
+          ingredientsCostCents,
+          travelFeeCents,
+          addonsTotalCents,
+          platformFeeCents,
+          platformCommissionCents,
+          discountAmountCents,
+          totalPriceCents,
+          chefNetPayoutCents,
+          paymentStatus,
+        };
+      })
+    : fallback.bookings;
+
+  const proposals: QuoteProposal[] = Array.isArray(parsed.proposals)
+    ? parsed.proposals.map((p) => ({
+        ...p,
+        allergies: Array.isArray(p.allergies) ? p.allergies : [],
+        ingredientProvider: p.ingredientProvider ?? 'chef',
+        addons: Array.isArray(p.addons) ? p.addons : [],
+        estimatedTotalCents:
+          typeof p.estimatedTotalCents === 'number'
+            ? p.estimatedTotalCents
+            : toCents(p.estimatedTotal ?? 0),
+      }))
+    : fallback.proposals;
+
+  return {
+    ...fallback,
+    ...parsed,
+    chefs: parsed.chefs?.length
+      ? parsed.chefs.map((c) => ({
+          ...c,
+          maxGuests: typeof c.maxGuests === 'number' ? c.maxGuests : 18,
+          verifiedDietaryTags: Array.isArray(c.verifiedDietaryTags) ? c.verifiedDietaryTags : [],
+        }))
+      : fallback.chefs,
+    dishes: parsed.dishes?.length ? parsed.dishes : fallback.dishes,
+    bookings,
+    proposals,
+    platformSettings: {
+      ...fallback.platformSettings,
+      ...(parsed.platformSettings ?? {}),
+    },
+  };
+}
+
 export function DuChefProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PersistedState>(() => createInitialState());
+  const stateRef = useRef<PersistedState>(state);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState<ToastItem | null>(null);
 
+  const commitState = useCallback((updater: PersistedState | ((prev: PersistedState) => PersistedState)) => {
+    const next = typeof updater === 'function' ? updater(stateRef.current) : updater;
+    stateRef.current = next;
+    setState(next);
+    return next;
+  }, []);
+
   const showToast = useCallback(
     (title: string, message?: string, variant: ToastItem['variant'] = 'success') => {
-      const id = `toast-${Date.now()}`;
+      const id = generateUniqueId('toast');
       setToast({ id, title, message, variant });
     },
     []
@@ -251,11 +419,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
         if (raw && active) {
           const parsed = JSON.parse(raw) as Partial<PersistedState>;
-          setState((prev) => ({
-            ...prev,
-            ...parsed,
-            dishes: parsed.dishes?.length ? parsed.dishes : prev.dishes,
-          }));
+          commitState((prev) => migratePersistedState(parsed, prev));
         }
       } catch {
         // ignore storage errors
@@ -266,7 +430,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [commitState]);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -279,32 +443,41 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
   );
 
   const toggleTheme = useCallback(() => {
-    setState((s) => ({ ...s, themeMode: s.themeMode === 'dark' ? 'light' : 'dark' }));
-  }, []);
+    commitState((s) => ({ ...s, themeMode: s.themeMode === 'dark' ? 'light' : 'dark' }));
+  }, [commitState]);
 
-  const setRole = useCallback((role: UserRole) => {
-    setState((s) => ({ ...s, role }));
-  }, []);
+  const setRole = useCallback(
+    (role: UserRole) => {
+      commitState((s) => ({ ...s, role }));
+    },
+    [commitState]
+  );
 
-  const updateUserProfile = useCallback((patch: Partial<UserProfile>) => {
-    setState((s) => ({ ...s, userProfile: { ...s.userProfile, ...patch } }));
-  }, []);
+  const updateUserProfile = useCallback(
+    (patch: Partial<UserProfile>) => {
+      commitState((s) => ({ ...s, userProfile: { ...s.userProfile, ...patch } }));
+    },
+    [commitState]
+  );
 
-  const toggleFavoriteChef = useCallback((chefId: string) => {
-    setState((s) => {
-      const exists = s.favoriteChefIds.includes(chefId);
-      return {
-        ...s,
-        favoriteChefIds: exists
-          ? s.favoriteChefIds.filter((id) => id !== chefId)
-          : [...s.favoriteChefIds, chefId],
-      };
-    });
-  }, []);
+  const toggleFavoriteChef = useCallback(
+    (chefId: string) => {
+      commitState((s) => {
+        const exists = s.favoriteChefIds.includes(chefId);
+        return {
+          ...s,
+          favoriteChefIds: exists
+            ? s.favoriteChefIds.filter((id) => id !== chefId)
+            : [...s.favoriteChefIds, chefId],
+        };
+      });
+    },
+    [commitState]
+  );
 
   const toggleCompareChef = useCallback(
     (chefId: string) => {
-      setState((s) => {
+      commitState((s) => {
         if (s.compareChefIds.includes(chefId)) {
           return { ...s, compareChefIds: s.compareChefIds.filter((id) => id !== chefId) };
         }
@@ -315,114 +488,134 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
         return { ...s, compareChefIds: [...s.compareChefIds, chefId] };
       });
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const clearCompareChefs = useCallback(() => {
-    setState((s) => ({ ...s, compareChefIds: [] }));
-  }, []);
+    commitState((s) => ({ ...s, compareChefIds: [] }));
+  }, [commitState]);
 
   const createBooking = useCallback(
-    (input: Omit<Booking, 'id' | 'code' | 'createdAt' | 'status'>): Booking => {
-      const codeNum = Math.floor(870 + Math.random() * 120);
-      const newBooking: Booking = {
-        ...input,
-        id: `bk-${Date.now()}`,
-        code: `DC-2026-${codeNum}`,
-        createdAt: new Date().toISOString().slice(0, 10),
-        status: 'solicitado',
-        reviewed: false,
-      };
-      setState((s) => {
-        const chef = s.chefs.find((c) => c.id === input.chefId);
-        const nextCoupons = input.couponCode
-          ? s.coupons.map((c) =>
-              c.code.toUpperCase() === input.couponCode?.toUpperCase()
-                ? { ...c, usageCount: c.usageCount + 1 }
-                : c
-            )
-          : s.coupons;
-        return {
-          ...s,
-          bookings: [newBooking, ...s.bookings],
-          coupons: nextCoupons,
-          notifications: [
-            {
-              id: `not-${Date.now()}`,
-              title: `Reserva ${newBooking.code} solicitada`,
-              body: `${chef?.name ?? 'Chef'} recebeu seu pedido para ${newBooking.guests} pessoas.`,
-              time: 'Agora',
-              read: false,
-              audience: 'all',
-              route: `/booking/${newBooking.id}`,
-            },
-            ...s.notifications,
-          ],
-        };
-      });
-      showToast('Reserva confirmada (Demo)!', `Código ${newBooking.code} salvo sem cobrança real.`);
-      return newBooking;
+    (
+      input: BookingDraftInput
+    ): { ok: true; booking: Booking } | { ok: false; error: string } => {
+      const res = applyCreateBooking(stateRef.current, input);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok ? { ok: true, booking: res.booking } : { ok: false, error: res.error };
     },
-    [showToast]
+    [commitState, showToast]
+  );
+
+  const confirmDietaryRestrictions = useCallback(
+    (bookingId: string): { ok: boolean; message: string } => {
+      const res = applyConfirmDietaryRestrictions(stateRef.current, bookingId);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, message: res.message };
+    },
+    [commitState, showToast]
   );
 
   const updateBookingStatus = useCallback(
-    (bookingId: string, status: BookingStatus) => {
-      setState((s) => ({
-        ...s,
-        bookings: s.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)),
-      }));
-      showToast('Status atualizado', 'Reserva atualizada na demonstração.', 'info');
+    (bookingId: string, nextStatus: BookingStatus): boolean => {
+      const res = applyUpdateBookingStatus(stateRef.current, bookingId, nextStatus);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
     },
-    [showToast]
+    [commitState, showToast]
+  );
+
+  const confirmSimulatedPayment = useCallback(
+    (bookingId: string): { ok: boolean; message: string } => {
+      const res = applyConfirmSimulatedPayment(stateRef.current, bookingId);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, message: res.message };
+    },
+    [commitState, showToast]
+  );
+
+  const cancelBooking = useCallback(
+    (bookingId: string, reason = 'Cancelado pelo usuário (Demo)'): { ok: boolean; message: string } => {
+      const res = applyCancelBooking(stateRef.current, bookingId, reason);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, message: res.message };
+    },
+    [commitState, showToast]
+  );
+
+  const acceptProposal = useCallback(
+    (proposalId: string): { ok: boolean; message: string; booking?: Booking } => {
+      const res = applyAcceptProposal(stateRef.current, proposalId);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return { ok: res.ok, message: res.message, booking: res.booking };
+    },
+    [commitState, showToast]
   );
 
   const requestQuote = useCallback(
     (input: {
       chefId: string;
       serviceType: string;
+      menuId?: string;
+      menuTitle?: string;
+      durationHours?: number;
       date: string;
       time: string;
       guests: number;
       address: string;
       dietaryNotes: string;
+      allergies?: string[];
+      ingredientProvider?: IngredientProvider;
+      addons?: BookingAddon[];
       estimatedTotal: number;
     }): QuoteProposal => {
+      const cleanTotal = Number.isFinite(input.estimatedTotal) ? Math.max(0, input.estimatedTotal) : 0;
       const proposal: QuoteProposal = {
-        id: `prop-${Date.now()}`,
-        code: `ORC-2026-${Math.floor(400 + Math.random() * 500)}`,
+        id: generateUniqueId('prop'),
+        code: generateUniqueProposalCode(stateRef.current.proposals.map((p) => p.code)),
         chefId: input.chefId,
-        clientName: state.userProfile.name,
+        clientName: stateRef.current.userProfile.name,
         serviceType: input.serviceType,
+        menuId: input.menuId,
+        menuTitle: input.menuTitle,
+        durationHours: input.durationHours,
         date: input.date,
         time: input.time,
-        guests: input.guests,
+        guests: Number.isInteger(input.guests) ? Math.max(1, input.guests) : 6,
         address: input.address,
         dietaryNotes: input.dietaryNotes || 'Sem restrições.',
-        estimatedTotal: input.estimatedTotal,
+        allergies: input.allergies ? [...input.allergies] : [],
+        ingredientProvider: input.ingredientProvider ?? 'chef',
+        addons: input.addons ? input.addons.map((a) => ({ ...a })) : [],
+        estimatedTotal: cleanTotal,
+        estimatedTotalCents: toCents(cleanTotal),
         chefNote: 'Aguardando proposta personalizada do chef.',
         status: 'solicitado',
-        createdAt: new Date().toISOString().slice(0, 10),
+        createdAt: formatDateIso(new Date()),
       };
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         proposals: [proposal, ...s.proposals],
       }));
       showToast('Orçamento solicitado!', `${proposal.code} enviado ao chef.`);
       return proposal;
     },
-    [state.userProfile.name, showToast]
+    [commitState, showToast]
   );
 
   const updateProposalStatus = useCallback(
-    (proposalId: string, status: QuoteProposal['status']) => {
-      setState((s) => ({
-        ...s,
-        proposals: s.proposals.map((p) => (p.id === proposalId ? { ...p, status } : p)),
-      }));
-      showToast('Orçamento atualizado', `Status: ${status}.`, 'info');
+    (proposalId: string, status: QuoteProposal['status']): boolean => {
+      const res = applyUpdateProposalStatus(stateRef.current, proposalId, status);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const addReview = useCallback(
@@ -433,7 +626,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
         date: new Date().toISOString().slice(0, 10),
         visible: true,
       };
-      setState((s) => {
+      commitState((s) => {
         const nextReviews = [review, ...s.reviews];
         const chefReviews = nextReviews.filter((r) => r.chefId === input.chefId && r.visible);
         const avg =
@@ -453,20 +646,21 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       });
       showToast('Avaliação publicada!', 'Obrigado pelo seu comentário.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const ensureConversationWithChef = useCallback(
     (chefId: string): string => {
-      const existing = state.conversations.find((c) => c.chefId === chefId);
+      const current = stateRef.current;
+      const existing = current.conversations.find((c) => c.chefId === chefId);
       if (existing) return existing.id;
       const newId = `conv-${Date.now()}`;
-      const chef = state.chefs.find((c) => c.id === chefId);
+      const chef = current.chefs.find((c) => c.id === chefId);
       const newConv: Conversation = {
         id: newId,
         chefId,
-        clientName: state.userProfile.name,
-        clientAvatar: state.conversations[0]?.clientAvatar ?? '',
+        clientName: current.userProfile.name,
+        clientAvatar: current.conversations[0]?.clientAvatar ?? '',
         unreadCount: 0,
         lastUpdated: 'Agora',
         messages: [
@@ -474,23 +668,23 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
             id: `m-${Date.now()}`,
             sender: 'pro',
             kind: 'text',
-            text: `Olá ${state.userProfile.name.split(' ')[0]}! Sou ${chef?.name ?? 'seu chef'}. Como posso ajudar no seu evento?`,
+            text: `Olá ${current.userProfile.name.split(' ')[0]}! Sou ${chef?.name ?? 'seu chef'}. Como posso ajudar no seu evento?`,
             timestamp: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
             read: true,
           },
         ],
       };
-      setState((s) => ({ ...s, conversations: [newConv, ...s.conversations] }));
+      commitState((s) => ({ ...s, conversations: [newConv, ...s.conversations] }));
       return newId;
     },
-    [state.conversations, state.chefs, state.userProfile.name]
+    [commitState]
   );
 
   const sendMessage = useCallback(
     (conversationId: string, payload: Omit<ChatMessage, 'id' | 'timestamp' | 'read'>) => {
       const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       const msg: ChatMessage = { ...payload, id: `m-${Date.now()}`, timestamp: now, read: true };
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         conversations: s.conversations.map((conv) =>
           conv.id === conversationId
@@ -508,7 +702,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
               : 'Combinado! Já anotei aqui para o planejamento do seu atendimento.'
             : 'Perfeito, obrigado pelo retorno rápido!';
         const replyTime = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-        setState((s) => ({
+        commitState((s) => ({
           ...s,
           conversations: s.conversations.map((conv) =>
             conv.id === conversationId
@@ -525,72 +719,114 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
         }));
       }, 750);
     },
-    []
+    [commitState]
   );
 
   const acceptProposalInChat = useCallback(
-    (conversationId: string, messageId: string) => {
-      setState((s) => ({
+    (conversationId: string, messageId: string): { ok: boolean; message: string; booking?: Booking } => {
+      const current = stateRef.current;
+      const conv = current.conversations.find((c) => c.id === conversationId);
+      const targetMsg = conv?.messages.find((m) => m.id === messageId);
+      if (!conv || !targetMsg?.proposalData) {
+        return { ok: false, message: 'Proposta não encontrada nesta conversa.' };
+      }
+      if (targetMsg.proposalData.status === 'aceita') {
+        const msg = 'Esta proposta já foi aceita.';
+        showToast('Proposta já aceita', msg, 'info');
+        return { ok: false, message: msg };
+      }
+      const linkedPropId = targetMsg.proposalData.proposalId;
+      let createdBooking: Booking | undefined;
+      if (linkedPropId) {
+        const res = applyAcceptProposal(stateRef.current, linkedPropId);
+        if (!res.ok) {
+          showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+          return { ok: false, message: res.message };
+        }
+        commitState((prev) => ({
+          ...res.state,
+          conversations: (res.state.conversations ?? prev.conversations).map((c) =>
+            c.id === conversationId
+              ? {
+                  ...c,
+                  messages: c.messages.map((m) =>
+                    m.id === messageId && m.proposalData
+                      ? { ...m, proposalData: { ...m.proposalData, status: 'aceita' } }
+                      : m
+                  ),
+                }
+              : c
+          ),
+        }));
+        createdBooking = res.booking;
+        showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+        return { ok: true, message: res.message, booking: createdBooking };
+      }
+      commitState((s) => ({
         ...s,
-        conversations: s.conversations.map((conv) =>
-          conv.id === conversationId
+        conversations: s.conversations.map((c) =>
+          c.id === conversationId
             ? {
-                ...conv,
-                messages: conv.messages.map((m) =>
+                ...c,
+                messages: c.messages.map((m) =>
                   m.id === messageId && m.proposalData
                     ? { ...m, proposalData: { ...m.proposalData, status: 'aceita' } }
                     : m
                 ),
               }
+            : c
+        ),
+      }));
+      showToast('Orçamento aceito!', 'Você pode concluir o pagamento simulado em Reservas.');
+      return { ok: true, message: 'Proposta aceita!' };
+    },
+    [commitState, showToast]
+  );
+
+  const markConversationRead = useCallback(
+    (conversationId: string) => {
+      commitState((s) => ({
+        ...s,
+        conversations: s.conversations.map((conv) =>
+          conv.id === conversationId
+            ? { ...conv, unreadCount: 0, messages: conv.messages.map((m) => ({ ...m, read: true })) }
             : conv
         ),
       }));
-      showToast('Orçamento aceito!', 'Você pode concluir a contratação direto na tela do chef.');
     },
-    [showToast]
+    [commitState]
   );
 
-  const markConversationRead = useCallback((conversationId: string) => {
-    setState((s) => ({
-      ...s,
-      conversations: s.conversations.map((conv) =>
-        conv.id === conversationId
-          ? { ...conv, unreadCount: 0, messages: conv.messages.map((m) => ({ ...m, read: true })) }
-          : conv
-      ),
-    }));
-  }, []);
-
   const markAllNotificationsRead = useCallback(() => {
-    setState((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
-  }, []);
+    commitState((s) => ({ ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) }));
+  }, [commitState]);
 
   const updateProChefProfile = useCallback(
     (chefId: string, patch: Partial<Chef>) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         chefs: s.chefs.map((c) => (c.id === chefId ? { ...c, ...patch } : c)),
       }));
       showToast('Perfil atualizado', 'Alterações salvas localmente.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const addMenuToChef = useCallback(
     (chefId: string, menu: Omit<ChefMenu, 'id'>) => {
       const full: ChefMenu = { ...menu, id: `menu-${Date.now()}` };
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         chefs: s.chefs.map((c) => (c.id === chefId ? { ...c, menus: [full, ...c.menus] } : c)),
       }));
       showToast('Cardápio criado!', `"${menu.title}" já está visível para os clientes.`);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const deleteMenuFromChef = useCallback(
     (chefId: string, menuId: string) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         chefs: s.chefs.map((c) =>
           c.id === chefId ? { ...c, menus: c.menus.filter((m) => m.id !== menuId) } : c
@@ -598,19 +834,19 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Cardápio removido', 'O menu foi retirado do seu perfil demonstrativo.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const addDishToPortfolio = useCallback(
     (dish: Omit<Dish, 'id'>) => {
       const full: Dish = { ...dish, id: `dish-${Date.now()}` };
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         dishes: [full, ...s.dishes],
       }));
       showToast('Prato adicionado!', `"${dish.name}" entrou no seu portfólio.`);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const createProProposal = useCallback(
@@ -618,47 +854,63 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       chefId: string;
       clientName: string;
       serviceType: string;
+      menuId?: string;
+      menuTitle?: string;
+      durationHours?: number;
       date: string;
       time: string;
       guests: number;
+      allergies?: string[];
+      dietaryNotes?: string;
+      ingredientProvider?: IngredientProvider;
+      addons?: BookingAddon[];
       estimatedTotal: number;
       chefNote: string;
     }): QuoteProposal => {
-      const code = `ORC-${Math.floor(1000 + Math.random() * 9000)}`;
+      const cleanTotal = Number.isFinite(input.estimatedTotal) ? Math.max(0, input.estimatedTotal) : 0;
+      const cleanGuests = Number.isInteger(input.guests) ? Math.max(1, input.guests) : 6;
+      const code = generateUniqueProposalCode(stateRef.current.proposals.map((p) => p.code));
       const proposal: QuoteProposal = {
-        id: `prop-${Date.now()}`,
+        id: generateUniqueId('prop'),
         code,
         chefId: input.chefId,
         clientName: input.clientName.trim() || 'Cliente Demo',
         serviceType: input.serviceType,
+        menuId: input.menuId,
+        menuTitle: input.menuTitle,
+        durationHours: input.durationHours,
         date: input.date,
         time: input.time,
-        guests: input.guests,
-        address: 'Local a combinar no chat',
-        dietaryNotes: 'A definir conforme preferência do cliente',
-        estimatedTotal: input.estimatedTotal,
+        guests: cleanGuests,
+        address: stateRef.current.userProfile.address || 'Local a combinar no chat',
+        dietaryNotes: input.dietaryNotes?.trim() || 'A definir conforme preferência do cliente',
+        allergies: input.allergies ? [...input.allergies] : [],
+        ingredientProvider: input.ingredientProvider ?? 'chef',
+        addons: input.addons ? input.addons.map((a) => ({ ...a })) : [],
+        estimatedTotal: cleanTotal,
+        estimatedTotalCents: toCents(cleanTotal),
         chefNote: input.chefNote.trim() || 'Proposta personalizada enviada pelo chef.',
         status: 'enviada',
-        createdAt: new Date().toISOString().slice(0, 10),
+        createdAt: formatDateIso(new Date()),
       };
       const now = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
       const chatMsg: ChatMessage = {
-        id: `m-prop-${Date.now()}`,
+        id: generateUniqueId('m-prop'),
         sender: 'pro',
         kind: 'proposal',
-        text: `Proposta ${code} enviada: ${input.serviceType} para ${input.guests} convidados em ${input.date}.`,
+        text: `Proposta ${code} enviada: ${input.menuTitle ?? input.serviceType} para ${cleanGuests} convidados em ${input.date}.`,
         proposalData: {
           proposalId: proposal.id,
-          title: `${input.serviceType} (${code})`,
+          title: `${input.menuTitle ?? input.serviceType} (${code})`,
           date: `${input.date} · ${input.time}`,
-          guests: input.guests,
-          totalPrice: input.estimatedTotal,
+          guests: cleanGuests,
+          totalPrice: cleanTotal,
           status: 'enviada',
         },
         timestamp: now,
         read: false,
       };
-      setState((s) => {
+      commitState((s) => {
         const hasConv = s.conversations.some((c) => c.chefId === input.chefId);
         const conversations = hasConv
           ? s.conversations.map((conv) =>
@@ -668,7 +920,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
             )
           : [
               {
-                id: `conv-${Date.now()}`,
+                id: generateUniqueId('conv'),
                 chefId: input.chefId,
                 clientName: proposal.clientName,
                 clientAvatar: s.conversations[0]?.clientAvatar ?? '',
@@ -687,78 +939,64 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       showToast('Proposta enviada no chat!', `${code} encaminhada para ${proposal.clientName}.`);
       return proposal;
     },
-    [showToast]
+    [commitState, showToast]
   );
 
-  const toggleChefDateAvailability = useCallback((chefId: string, isoDate: string) => {
-    setState((s) => ({
-      ...s,
-      chefs: s.chefs.map((c) => {
-        if (c.id !== chefId) return c;
-        const has = c.availableDates.includes(isoDate);
-        return {
-          ...c,
-          availableDates: has
-            ? c.availableDates.filter((d) => d !== isoDate)
-            : [...c.availableDates, isoDate].sort(),
-        };
-      }),
-    }));
-  }, []);
+  const toggleChefDateAvailability = useCallback(
+    (chefId: string, isoDate: string) => {
+      commitState((s) => ({
+        ...s,
+        chefs: s.chefs.map((c) => {
+          if (c.id !== chefId) return c;
+          const has = c.availableDates.includes(isoDate);
+          return {
+            ...c,
+            availableDates: has
+              ? c.availableDates.filter((d) => d !== isoDate)
+              : [...c.availableDates, isoDate].sort(),
+          };
+        }),
+      }));
+    },
+    [commitState]
+  );
 
   const requestSimulatedWithdrawal = useCallback(
     (amount: number, bankLabel: string): boolean => {
-      if (amount <= 0 || amount > state.proSettings.walletBalance) {
-        showToast('Saldo insuficiente', 'Informe um valor até o saldo disponível.', 'error');
-        return false;
-      }
-      setState((s) => ({
-        ...s,
-        proSettings: {
-          ...s.proSettings,
-          walletBalance: Math.max(0, s.proSettings.walletBalance - amount),
-          transactions: [
-            {
-              id: `tx-${Date.now()}`,
-              title: `Saque simulado · ${bankLabel}`,
-              date: new Date().toLocaleDateString('pt-BR'),
-              amount: -amount,
-              type: 'saque',
-              status: 'processando',
-            },
-            ...s.proSettings.transactions,
-          ],
-        },
-      }));
-      showToast('Saque simulado solicitado!', 'Nenhuma transferência real foi feita.');
-      return true;
+      const res = applySimulatedWithdrawal(stateRef.current, amount, bankLabel);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
+      return res.ok;
     },
-    [state.proSettings.walletBalance, showToast]
+    [commitState, showToast]
   );
 
   const switchProPlan = useCallback(
     (planId: string) => {
-      setState((s) => ({ ...s, proSettings: { ...s.proSettings, activePlanId: planId } }));
+      commitState((s) => ({ ...s, proSettings: { ...s.proSettings, activePlanId: planId } }));
       showToast('Plano atualizado (Demo)', 'Alteração aplicada na demonstração.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
-  const toggleShoppingItem = useCallback((itemId: string) => {
-    setState((s) => ({
-      ...s,
-      proSettings: {
-        ...s.proSettings,
-        shoppingList: s.proSettings.shoppingList.map((i) =>
-          i.id === itemId ? { ...i, checked: !i.checked } : i
-        ),
-      },
-    }));
-  }, []);
+  const toggleShoppingItem = useCallback(
+    (itemId: string) => {
+      commitState((s) => ({
+        ...s,
+        proSettings: {
+          ...s.proSettings,
+          shoppingList: s.proSettings.shoppingList.map((i) =>
+            i.id === itemId ? { ...i, checked: !i.checked } : i
+          ),
+        },
+      }));
+    },
+    [commitState]
+  );
 
   const addShoppingItem = useCallback(
     (item: Omit<ShoppingItem, 'id' | 'checked'>) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         proSettings: {
           ...s.proSettings,
@@ -767,22 +1005,25 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Item adicionado', item.name);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
-  const removeShoppingItem = useCallback((itemId: string) => {
-    setState((s) => ({
-      ...s,
-      proSettings: {
-        ...s.proSettings,
-        shoppingList: s.proSettings.shoppingList.filter((i) => i.id !== itemId),
-      },
-    }));
-  }, []);
+  const removeShoppingItem = useCallback(
+    (itemId: string) => {
+      commitState((s) => ({
+        ...s,
+        proSettings: {
+          ...s.proSettings,
+          shoppingList: s.proSettings.shoppingList.filter((i) => i.id !== itemId),
+        },
+      }));
+    },
+    [commitState]
+  );
 
   const setChefApproval = useCallback(
     (chefId: string, status: Chef['approvalStatus'], demoCurated?: boolean) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         chefs: s.chefs.map((c) =>
           c.id === chefId
@@ -792,12 +1033,12 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Status atualizado', `Profissional marcado como ${status}.`);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const toggleClientStatus = useCallback(
     (clientId: string) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         adminClients: s.adminClients.map((client) =>
           client.id === clientId
@@ -807,97 +1048,104 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
       }));
       showToast('Status do cliente alterado', 'Atualização aplicada na base demonstrativa.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const markPayoutPaid = useCallback(
     (payoutId: string) => {
-      setState((s) => ({
-        ...s,
-        payouts: s.payouts.map((p) => (p.id === payoutId ? { ...p, status: 'pago' } : p)),
-      }));
-      showToast('Repasse demonstrativo marcado como pago', undefined, 'info');
+      const res = applyMarkPayoutPaid(stateRef.current, payoutId);
+      if (res.ok) commitState(res.state);
+      showToast(res.feedback.title, res.feedback.message, res.feedback.variant);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
-  const toggleCategoryActive = useCallback((categoryId: string) => {
-    setState((s) => ({
-      ...s,
-      categories: s.categories.map((cat) =>
-        cat.id === categoryId ? { ...cat, active: !cat.active } : cat
-      ),
-    }));
-  }, []);
+  const toggleCategoryActive = useCallback(
+    (categoryId: string) => {
+      commitState((s) => ({
+        ...s,
+        categories: s.categories.map((cat) =>
+          cat.id === categoryId ? { ...cat, active: !cat.active } : cat
+        ),
+      }));
+    },
+    [commitState]
+  );
 
-  const toggleCouponActive = useCallback((code: string) => {
-    setState((s) => ({
-      ...s,
-      coupons: s.coupons.map((c) => (c.code === code ? { ...c, active: !c.active } : c)),
-    }));
-  }, []);
+  const toggleCouponActive = useCallback(
+    (code: string) => {
+      commitState((s) => ({
+        ...s,
+        coupons: s.coupons.map((c) => (c.code === code ? { ...c, active: !c.active } : c)),
+      }));
+    },
+    [commitState]
+  );
 
   const addCoupon = useCallback(
     (coupon: Omit<Coupon, 'usageCount'>) => {
       const normalized = coupon.code.trim().toUpperCase();
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         coupons: [{ ...coupon, code: normalized, usageCount: 0 }, ...s.coupons],
       }));
       showToast('Cupom criado!', `${normalized} pronto para uso no checkout.`);
     },
-    [showToast]
+    [commitState, showToast]
   );
 
-  const toggleReviewVisibility = useCallback((reviewId: string) => {
-    setState((s) => ({
-      ...s,
-      reviews: s.reviews.map((r) => (r.id === reviewId ? { ...r, visible: !r.visible } : r)),
-    }));
-  }, []);
+  const toggleReviewVisibility = useCallback(
+    (reviewId: string) => {
+      commitState((s) => ({
+        ...s,
+        reviews: s.reviews.map((r) => (r.id === reviewId ? { ...r, visible: !r.visible } : r)),
+      }));
+    },
+    [commitState]
+  );
 
   const updateSupportTicketStatus = useCallback(
     (ticketId: string, status: SupportTicket['status']) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         supportTickets: s.supportTickets.map((t) => (t.id === ticketId ? { ...t, status } : t)),
       }));
       showToast('Chamado atualizado', `Status: ${status}.`, 'info');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const updateReportStatus = useCallback(
     (reportId: string, status: AdminReport['status']) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         reports: s.reports.map((r) => (r.id === reportId ? { ...r, status } : r)),
       }));
       showToast('Denúncia atualizada', `Status: ${status}.`, 'info');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const updateDisputeStatus = useCallback(
     (disputeId: string, status: AdminDispute['status']) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         disputes: s.disputes.map((d) => (d.id === disputeId ? { ...d, status } : d)),
       }));
       showToast('Disputa atualizada', `Status: ${status}.`, 'info');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const updatePlatformSettings = useCallback(
     (patch: Partial<PlatformSettings>) => {
-      setState((s) => ({
+      commitState((s) => ({
         ...s,
         platformSettings: { ...s.platformSettings, ...patch },
       }));
       showToast('Configurações salvas', 'Parâmetros atualizados.');
     },
-    [showToast]
+    [commitState, showToast]
   );
 
   const resetDemoData = useCallback(async () => {
@@ -906,9 +1154,9 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore
     }
-    setState(createInitialState());
+    commitState(createInitialState());
     showToast('Dados restaurados!', 'A demonstração voltou ao estado inicial.');
-  }, [showToast]);
+  }, [commitState, showToast]);
 
   const value: DuChefContextValue = {
     hydrated,
@@ -944,6 +1192,10 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     clearCompareChefs,
     createBooking,
     updateBookingStatus,
+    confirmDietaryRestrictions,
+    confirmSimulatedPayment,
+    cancelBooking,
+    acceptProposal,
     requestQuote,
     updateProposalStatus,
     addReview,

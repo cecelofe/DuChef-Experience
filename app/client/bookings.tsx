@@ -8,18 +8,11 @@ import {
   EmptyState,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
-const STATUS_MAP: Record<string, { label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
-  solicitado: { label: 'Solicitado', tone: 'warning' },
-  confirmado: { label: 'Confirmado', tone: 'info' },
-  preparo: { label: 'Em preparo', tone: 'info' },
-  a_caminho: { label: 'A caminho', tone: 'primary' },
-  em_andamento: { label: 'Em andamento', tone: 'primary' },
-  concluido: { label: 'Concluído', tone: 'success' },
-  cancelado: { label: 'Cancelado', tone: 'danger' },
-};
+const STATUS_MAP = BOOKING_STATUS_META;
 
 export default function ClientBookingsScreen() {
   const router = useRouter();
@@ -31,10 +24,11 @@ export default function ClientBookingsScreen() {
     proposals,
     chefs,
     ensureConversationWithChef,
-    updateProposalStatus,
+    acceptProposal,
   } = useDuChef();
 
   const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'concluidas'>('ativas');
+  const [acceptingProposalId, setAcceptingProposalId] = useState<string | null>(null);
 
   const myBookings = useMemo(
     () => bookings.filter((b) => b.clientName === userProfile.name),
@@ -175,11 +169,16 @@ export default function ClientBookingsScreen() {
                         />
                       </View>
                       <Text style={[styles.cardTitle, { color: palette.text }]}>
-                        {chef?.name} · {prop.serviceType}
+                        {chef?.name} · {prop.menuTitle ?? prop.serviceType}
                       </Text>
                       <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
                         {formatDateBR(prop.date)} às {prop.time} · {prop.guests} convidados
                       </Text>
+                      {prop.allergies.length > 0 ? (
+                        <Text style={[styles.cardSub, { color: palette.warning }]}>
+                          Restrições: {prop.allergies.join(', ')}
+                        </Text>
+                      ) : null}
                       <Text style={[styles.cardSub, { color: palette.textMuted }]}>
                         {prop.chefNote}
                       </Text>
@@ -199,18 +198,20 @@ export default function ClientBookingsScreen() {
                           />
                           {prop.status === 'enviada' ? (
                             <Button
-                              label="Aceitar e reservar"
+                              label={acceptingProposalId === prop.id ? 'Aceitando...' : 'Aceitar proposta'}
                               size="sm"
+                              disabled={acceptingProposalId === prop.id}
                               onPress={() => {
-                                updateProposalStatus(prop.id, 'aceita');
-                                router.push({
-                                  pathname: '/booking/new',
-                                  params: {
-                                    chefId: prop.chefId,
-                                    date: prop.date,
-                                    guests: String(prop.guests),
-                                  },
-                                });
+                                if (acceptingProposalId === prop.id) return;
+                                setAcceptingProposalId(prop.id);
+                                try {
+                                  const res = acceptProposal(prop.id);
+                                  if (res.ok && res.booking) {
+                                    router.push(`/booking/${res.booking.id}`);
+                                  }
+                                } finally {
+                                  setAcceptingProposalId(null);
+                                }
                               }}
                             />
                           ) : null}

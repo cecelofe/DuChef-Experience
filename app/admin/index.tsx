@@ -20,6 +20,8 @@ import {
   Divider,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { fromCents, toCents } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
@@ -40,15 +42,9 @@ type AdminModule =
   | 'disputes'
   | 'settings';
 
-const BOOKING_LABEL: Record<string, string> = {
-  solicitado: 'Solicitado',
-  confirmado: 'Confirmado',
-  preparo: 'Em preparo',
-  a_caminho: 'A caminho',
-  em_andamento: 'Em andamento',
-  concluido: 'Concluído',
-  cancelado: 'Cancelado',
-};
+const BOOKING_LABEL: Record<string, string> = Object.fromEntries(
+  Object.entries(BOOKING_STATUS_META).map(([k, v]) => [k, v.label])
+);
 
 const APPROVAL_LABEL: Record<string, string> = {
   approved: 'Aprovado',
@@ -106,6 +102,7 @@ export default function AdminSaaSScreen() {
     updateReportStatus,
     updateDisputeStatus,
     updateBookingStatus,
+    confirmSimulatedPayment,
     updatePlatformSettings,
     resetDemoData,
   } = useDuChef();
@@ -124,14 +121,34 @@ export default function AdminSaaSScreen() {
     () => chefs.filter((c) => c.approvalStatus === 'pending'),
     [chefs]
   );
-  const gmvTotal = useMemo(
-    () => bookings.reduce((acc, b) => acc + b.totalPrice, 0) + 324000,
+  const activeBookingsList = useMemo(
+    () => bookings.filter((b) => b.status !== 'cancelado'),
     [bookings]
   );
-  const commissionsTotal = Math.round((gmvTotal * platformSettings.commissionPercent) / 100);
-  const payoutsPendingTotal = payouts
-    .filter((p) => p.status === 'pendente')
-    .reduce((acc, p) => acc + p.netAmount, 0);
+  const gmvTotalCents = useMemo(
+    () => activeBookingsList.reduce((acc, b) => acc + b.totalPriceCents, 0),
+    [activeBookingsList]
+  );
+  const commissionsTotalCents = useMemo(
+    () =>
+      activeBookingsList.reduce(
+        (acc, b) => acc + b.platformCommissionCents + b.platformFeeCents - b.discountAmountCents,
+        0
+      ),
+    [activeBookingsList]
+  );
+  const chefNetTotalCents = useMemo(
+    () => activeBookingsList.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
+    [activeBookingsList]
+  );
+  const gmvTotal = fromCents(gmvTotalCents);
+  const commissionsTotal = fromCents(Math.max(0, commissionsTotalCents));
+  const chefNetTotal = fromCents(chefNetTotalCents);
+  const payoutsPendingTotal = fromCents(
+    payouts
+      .filter((p) => p.status === 'pendente')
+      .reduce((acc, p) => acc + toCents(p.netAmount), 0)
+  );
 
   const q = search.trim().toLowerCase();
 
@@ -378,7 +395,7 @@ export default function AdminSaaSScreen() {
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.cellTitle, { color: palette.text }]}>{cli.name}</Text>
                             <Text style={[styles.sub, { color: palette.textMuted }]}>
-                              {cli.email} · {cli.city} · {cli.bookingsCount} reservas
+                              {cli.email} · {cli.city} · {cli.bookingsCount} {cli.bookingsCount === 1 ? 'reserva' : 'reservas'}
                             </Text>
                           </View>
                           <StatusPill
@@ -507,7 +524,8 @@ export default function AdminSaaSScreen() {
                     {[
                       { id: 'all', label: `Todas (${bookings.length})` },
                       { id: 'solicitado', label: 'Solicitado' },
-                      { id: 'confirmado', label: 'Confirmado' },
+                      { id: 'aceito', label: 'Aceito' },
+                      { id: 'pago_simulado', label: 'Pago demo' },
                       { id: 'preparo', label: 'Em preparo' },
                       { id: 'concluido', label: 'Concluído' },
                       { id: 'cancelado', label: 'Cancelado' },
@@ -550,7 +568,21 @@ export default function AdminSaaSScreen() {
                                     : 'primary'
                               }
                             />
-                            {bk.status !== 'concluido' && bk.status !== 'cancelado' ? (
+                            {bk.status === 'solicitado' ? (
+                              <Button
+                                label="Aceitar"
+                                size="sm"
+                                variant="outline"
+                                onPress={() => updateBookingStatus(bk.id, 'aceito')}
+                              />
+                            ) : bk.status === 'aceito' ? (
+                              <Button
+                                label="Confirmar pgto"
+                                size="sm"
+                                variant="outline"
+                                onPress={() => confirmSimulatedPayment(bk.id)}
+                              />
+                            ) : bk.status === 'em_andamento' ? (
                               <Button
                                 label="Concluir"
                                 size="sm"
@@ -578,8 +610,8 @@ export default function AdminSaaSScreen() {
                       <Text style={[styles.kpiVal, { color: palette.primary }]}>{formatBRL(commissionsTotal)}</Text>
                     </View>
                     <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume repassado a chefs</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal - commissionsTotal)}</Text>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume líquido dos chefs</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(chefNetTotal)}</Text>
                     </View>
                   </View>
 

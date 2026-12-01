@@ -2,7 +2,9 @@
 
 **Data:** 01/12/2026  
 **Pasta independente:** `~/Downloads/DuChef-V2`  
-**Branch:** `feature/duchef-v2-clean-experience` (baseada na `main` da V1, sem modificações destrutivas na V1)  
+**Situação da branch `main`:** Contém a **V2 (Clean Experience)** publicada via merge da PR #1 (`27bb009b5768c1fa3935e9e03fd4bfc3cd23a782`)  
+**Preservação V1:** Tag `backup/v1-2026-12-01` (`3ea593d0e226125ca9dd94e5807e9bd947b29738`) e pasta local `~/Downloads/DuChef-Experience`  
+**Preservação V2 (pré-V2.1):** Tag `backup/v2-2026-12-01` (`27bb009b5768c1fa3935e9e03fd4bfc3cd23a782`)  
 **Repositório:** https://github.com/cecelofe/DuChef-Experience
 
 ---
