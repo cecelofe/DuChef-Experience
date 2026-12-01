@@ -17,8 +17,9 @@ import {
   Divider,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { ALLERGY_OPTIONS } from '@/src/data/seed';
 import { generateProAIResponse, ProAIReply } from '@/src/services/aiEngine';
-import { calculateChefMargin } from '@/src/services/pricing';
+import { calculateChefMargin, isFiniteNonNegative, isValidIntegerGuests } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Dish } from '@/src/types/duchef';
@@ -69,6 +70,7 @@ export default function ProServicesScreen() {
   const [propGuests, setPropGuests] = useState('8');
   const [propTotal, setPropTotal] = useState('1280');
   const [propNote, setPropNote] = useState('');
+  const [propAllergies, setPropAllergies] = useState<string[]>([]);
   const [newService, setNewService] = useState('');
   const [startingPrice, setStartingPrice] = useState(String(chef.startingPrice));
   const [shopName, setShopName] = useState('');
@@ -361,21 +363,52 @@ export default function ProServicesScreen() {
                       placeholderTextColor={palette.textMuted}
                       style={[styles.input, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
                     />
+                    <Text style={[styles.sub, { color: palette.textSecondary }]}>Restrições atendidas na proposta</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {ALLERGY_OPTIONS.slice(0, 5).map((tag) => (
+                        <Chip
+                          key={tag}
+                          label={tag}
+                          selected={propAllergies.includes(tag)}
+                          onPress={() =>
+                            setPropAllergies((prev) =>
+                              prev.includes(tag) ? prev.filter((x) => x !== tag) : [...prev, tag]
+                            )
+                          }
+                        />
+                      ))}
+                    </View>
                     <Button
                       label="Criar e enviar no chat"
                       onPress={() => {
+                        const parsedGuests = Number(propGuests);
+                        const parsedTotal = Number(propTotal);
+                        if (!isValidIntegerGuests(parsedGuests)) {
+                          showToast('Convidados inválidos', 'Informe um número inteiro positivo de convidados.', 'warning');
+                          return;
+                        }
+                        if (!isFiniteNonNegative(parsedTotal) || parsedTotal < 100) {
+                          showToast('Valor inválido', 'Informe um valor monetário finito (mín. R$ 100).', 'warning');
+                          return;
+                        }
+                        const defaultMenu = chef.menus[0];
                         createProProposal({
                           chefId: chef.id,
                           clientName: propClient.trim() || 'Camila Duarte',
                           serviceType: chef.services[0] ?? 'Jantar personalizado',
+                          menuId: defaultMenu?.id,
+                          menuTitle: defaultMenu?.title,
+                          durationHours: defaultMenu?.durationHours,
                           date: chef.availableDates[0] ?? getRelativeIsoDate(5),
                           time: '20:00',
-                          guests: Math.max(2, parseInt(propGuests, 10) || 6),
-                          estimatedTotal: Math.max(250, parseFloat(propTotal) || 960),
+                          guests: parsedGuests,
+                          allergies: propAllergies,
+                          estimatedTotal: parsedTotal,
                           chefNote: propNote.trim() || 'Cardápio personalizado com ingredientes selecionados.',
                         });
                         setPropClient('');
                         setPropNote('');
+                        setPropAllergies([]);
                       }}
                     />
                   </View>
@@ -386,8 +419,13 @@ export default function ProServicesScreen() {
                         <StatusPill label={p.status} tone="primary" />
                       </View>
                       <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                        {formatDateBR(p.date)} · {p.guests} pessoas · {formatBRL(p.estimatedTotal)}
+                        {p.menuTitle ?? p.serviceType} · {formatDateBR(p.date)} · {p.guests} pessoas · {formatBRL(p.estimatedTotal)}
                       </Text>
+                      {p.allergies.length > 0 ? (
+                        <Text style={[styles.sub, { color: palette.warning }]}>
+                          Restrições: {p.allergies.join(', ')}
+                        </Text>
+                      ) : null}
                       {p.status === 'solicitado' ? (
                         <Button
                           label="Enviar orçamento"

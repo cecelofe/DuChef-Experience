@@ -165,4 +165,81 @@ test.describe('DuChef V2.1 — Quality, Trust & E2E Journeys', () => {
     await expect(page.getByTestId('image-fallback').first()).toBeVisible();
     expect(errors).toEqual([]);
   });
+
+  test('6. Certificação V2.2: proposta negociada, trava alimentar, bloqueio de preparo sem pagamento e janela de serviço', async ({
+    page,
+  }) => {
+    const errors = attachConsoleGuards(page);
+
+    // A) Proposta aceita preserva valor negociado, cardápio e restrições
+    await page.goto('/client/bookings');
+    await expect(page.getByText('Minhas Reservas')).toBeVisible();
+    await page.getByText(/Orçamentos \(\d+\)/).click();
+
+    const firstPropAccept = page.getByText('Aceitar proposta').first();
+    await expect(firstPropAccept).toBeVisible();
+    await firstPropAccept.click();
+    await expect(page).toHaveURL(/\/booking\/bk-/);
+    await expect(page.getByText('Aceita pelo chef', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText(/Preparo \d+ min/)).toBeVisible();
+    await expect(page.getByText(/Restrições alimentares:.*Sem Glúten/)).toBeVisible();
+
+    // Tentar pagar antes da confirmação alimentar pelo chef está bloqueado
+    await expect(page.getByText('Confirmação alimentar pendente')).toBeVisible();
+    await expect(page.getByText('Pago demo')).toHaveCount(0);
+    await expect(page.getByText('Avançar etapa')).toHaveCount(0);
+
+    if (process.env.CAPTURE_SHOTS === '1') {
+      await page.screenshot({ path: 'docs/quality-v2-2/screenshots-web/01-dietary-payment-gate.png' });
+    }
+
+    // Confirma restrições pelo chef -> libera pagamento -> avança para Em preparo
+    await page.getByText('Confirmar restrições pelo chef (Demo)').click();
+    const payBtn = page.getByText(/Confirmar pagamento simulado/);
+    await payBtn.click();
+    await expect(page.getByText('Pago demo')).toBeVisible();
+    await page.getByText('Avançar etapa').click();
+    await expect(page.getByText('Em preparo', { exact: true }).first()).toBeVisible();
+
+    if (process.env.CAPTURE_SHOTS === '1') {
+      await page.screenshot({ path: 'docs/quality-v2-2/screenshots-web/03-paid-and-prep-unlocked.png' });
+    }
+
+    // B) Fluxo do chef ativo (chef-1 / Lorenzo) valida bloqueio de preparo antes do pagamento em /pro/agenda
+    await page.goto('/chef/chef-1');
+    await expect(page.getByText('Lorenzo Bellini', { exact: true })).toBeVisible();
+    await page.getByText('Contratar chef').click();
+    await page.getByText('Continuar').click();
+    await page.getByText('Sem Glúten', { exact: true }).click();
+    await page.getByText('Continuar').click();
+    await page.getByText('Continuar').click();
+    await page.getByText('Enviar solicitação').click();
+    await page.getByText('Acompanhar solicitação').click();
+    await expect(page).toHaveURL(/\/booking\/bk-/);
+    await page.getByText('Simular aceite do chef (Demo)').click();
+    await expect(page.getByText('Confirmação alimentar pendente')).toBeVisible();
+
+    await page.goto('/pro/agenda');
+    await expect(page.getByText('Agenda & Disponibilidade')).toBeVisible();
+    await expect(
+      page.getByText('Aguardando pagamento simulado do cliente antes de iniciar preparo.').first()
+    ).toBeVisible();
+    const prepBeforePay = await page.getByText('Iniciar preparo', { exact: true }).count();
+
+    if (process.env.CAPTURE_SHOTS === '1') {
+      await page.screenshot({ path: 'docs/quality-v2-2/screenshots-web/02-pro-agenda-payment-guard.png' });
+    }
+
+    // Volta para a reserva, confirma restrições e pagamento -> agora Pro Agenda libera "Iniciar preparo"
+    await page.goBack();
+    await expect(page).toHaveURL(/\/booking\/bk-/);
+    await page.getByText('Confirmar restrições pelo chef (Demo)').click();
+    await page.getByText(/Confirmar pagamento simulado/).click();
+    await expect(page.getByText('Pago demo')).toBeVisible();
+
+    await page.goto('/pro/agenda');
+    await expect(page.getByText('Iniciar preparo', { exact: true })).toHaveCount(prepBeforePay + 1);
+
+    expect(errors).toEqual([]);
+  });
 });

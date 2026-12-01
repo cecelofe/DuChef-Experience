@@ -28,6 +28,7 @@ export default function ClientBookingsScreen() {
   } = useDuChef();
 
   const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'concluidas'>('ativas');
+  const [acceptingProposalId, setAcceptingProposalId] = useState<string | null>(null);
 
   const myBookings = useMemo(
     () => bookings.filter((b) => b.clientName === userProfile.name),
@@ -168,11 +169,16 @@ export default function ClientBookingsScreen() {
                         />
                       </View>
                       <Text style={[styles.cardTitle, { color: palette.text }]}>
-                        {chef?.name} · {prop.serviceType}
+                        {chef?.name} · {prop.menuTitle ?? prop.serviceType}
                       </Text>
                       <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
                         {formatDateBR(prop.date)} às {prop.time} · {prop.guests} convidados
                       </Text>
+                      {prop.allergies.length > 0 ? (
+                        <Text style={[styles.cardSub, { color: palette.warning }]}>
+                          Restrições: {prop.allergies.join(', ')}
+                        </Text>
+                      ) : null}
                       <Text style={[styles.cardSub, { color: palette.textMuted }]}>
                         {prop.chefNote}
                       </Text>
@@ -192,12 +198,19 @@ export default function ClientBookingsScreen() {
                           />
                           {prop.status === 'enviada' ? (
                             <Button
-                              label="Aceitar proposta"
+                              label={acceptingProposalId === prop.id ? 'Aceitando...' : 'Aceitar proposta'}
                               size="sm"
+                              disabled={acceptingProposalId === prop.id}
                               onPress={() => {
-                                const res = acceptProposal(prop.id);
-                                if (res.ok && res.booking) {
-                                  router.push(`/booking/${res.booking.id}`);
+                                if (acceptingProposalId === prop.id) return;
+                                setAcceptingProposalId(prop.id);
+                                try {
+                                  const res = acceptProposal(prop.id);
+                                  if (res.ok && res.booking) {
+                                    router.push(`/booking/${res.booking.id}`);
+                                  }
+                                } finally {
+                                  setAcceptingProposalId(null);
                                 }
                               }}
                             />

@@ -25,7 +25,7 @@ import { calculateBookingPrice, validateCoupon } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Booking, BookingAddon, Coupon, IngredientProvider, PaymentMethod } from '@/src/types/duchef';
-import { getRelativeIsoDate } from '@/src/utils/dates';
+import { getRelativeIsoDate, computeServiceScheduleWindow } from '@/src/utils/dates';
 
 const STEPS = [
   '1. Sua experiência',
@@ -116,6 +116,7 @@ export default function BookingFourStepWizard() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cartao_simulado');
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
   const [bookingError, setBookingError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const selectedAddons: BookingAddon[] = useMemo(
     () =>
@@ -165,7 +166,15 @@ export default function BookingFourStepWizard() {
     );
   }
 
-  const slotConflict = hasScheduleConflict(chef.id, date, time, bookings);
+  const scheduleWindow = computeServiceScheduleWindow({
+    startTime: time,
+    durationHours: selectedMenu.durationHours,
+    distanceKm: chef.distanceKm,
+  });
+  const slotConflict = hasScheduleConflict(chef.id, date, time, bookings, {
+    durationHours: selectedMenu.durationHours,
+    distanceKm: chef.distanceKm,
+  });
   const unverifiedAllergies = allergies.filter(
     (tag) => !chef.verifiedDietaryTags.includes(tag) && !selectedMenu.dietaryTags.includes(tag)
   );
@@ -202,32 +211,43 @@ export default function BookingFourStepWizard() {
   };
 
   const handleConfirmBooking = () => {
+    if (submitting || confirmedBooking) return;
+    setSubmitting(true);
     setBookingError(null);
-    const res = createBooking({
-      chefId: chef.id,
-      clientName: userProfile.name,
-      serviceType,
-      menuId: selectedMenu.id,
-      selectedDishIds,
-      date,
-      time,
-      guests,
-      address: address.trim(),
-      dietaryNotes: dietaryNotes.trim() || 'Sem observações adicionais.',
-      allergies,
-      ingredientProvider,
-      addons: selectedAddons,
-      couponCode: appliedCoupon?.code,
-      paymentMethod,
-    });
-    if (!res.ok) {
-      setBookingError(res.error);
-      if (res.error.includes('endereço') || res.error.includes('data') || res.error.includes('horário') || res.error.includes('agenda')) {
-        setStep(0);
+    try {
+      const res = createBooking({
+        chefId: chef.id,
+        clientName: userProfile.name,
+        serviceType,
+        menuId: selectedMenu.id,
+        selectedDishIds,
+        date,
+        time,
+        guests,
+        address: address.trim(),
+        dietaryNotes: dietaryNotes.trim() || 'Sem observações adicionais.',
+        allergies,
+        ingredientProvider,
+        addons: selectedAddons,
+        couponCode: appliedCoupon?.code,
+        paymentMethod,
+      });
+      if (!res.ok) {
+        setBookingError(res.error);
+        if (
+          res.error.includes('endereço') ||
+          res.error.includes('data') ||
+          res.error.includes('horário') ||
+          res.error.includes('agenda')
+        ) {
+          setStep(0);
+        }
+        return;
       }
-      return;
+      setConfirmedBooking(res.booking);
+    } finally {
+      setSubmitting(false);
     }
-    setConfirmedBooking(res.booking);
   };
 
   return (
@@ -368,6 +388,9 @@ export default function BookingFourStepWizard() {
                     <Chip key={t} label={t} selected={time === t} onPress={() => setTime(t)} />
                   ))}
                 </View>
+                <Text style={[styles.smallNote, { color: palette.textSecondary }]}>
+                  Janela do serviço: {time} – {scheduleWindow.endTime} · preparo {scheduleWindow.prepMinutes} min + deslocamento {scheduleWindow.travelMinutes} min
+                </Text>
               </View>
 
               <Divider />
@@ -796,7 +819,12 @@ export default function BookingFourStepWizard() {
             {step < 3 ? (
               <Button label="Continuar" iconRight="arrow-forward" onPress={() => setStep((s) => s + 1)} />
             ) : (
-              <Button label="Enviar solicitação" icon="send-outline" onPress={handleConfirmBooking} />
+              <Button
+                label={submitting ? 'Enviando...' : 'Enviar solicitação'}
+                icon="send-outline"
+                disabled={submitting}
+                onPress={handleConfirmBooking}
+              />
             )}
           </View>
         </View>

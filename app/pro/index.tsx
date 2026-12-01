@@ -24,6 +24,7 @@ export default function ProTodayScreen() {
     bookings,
     proposals,
     proSettings,
+    confirmDietaryRestrictions,
     updateBookingStatus,
     cancelBooking,
     updateProposalStatus,
@@ -127,11 +128,40 @@ export default function ProTodayScreen() {
                   {nextBooking.clientName} · {nextBooking.menuTitle}
                 </Text>
                 <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
-                  {formatDateBR(nextBooking.date)} às {nextBooking.time} · {nextBooking.guests} pessoas
+                  {formatDateBR(nextBooking.date)} · {nextBooking.time}
+                  {nextBooking.endTime ? ` – ${nextBooking.endTime}` : ''} · {nextBooking.guests} pessoas
                 </Text>
                 <Text style={[styles.subTxt, { color: palette.textMuted }]}>
                   {nextBooking.address}
                 </Text>
+                {nextBooking.allergies.length > 0 ? (
+                  <View style={{ gap: 6, marginTop: 4 }}>
+                    <Text
+                      style={[
+                        styles.subTxt,
+                        {
+                          color:
+                            nextBooking.dietaryConfirmationRequired && !nextBooking.dietaryConfirmedByChef
+                              ? palette.warning
+                              : palette.success,
+                        },
+                      ]}
+                    >
+                      Restrições: {nextBooking.allergies.join(', ')}
+                      {nextBooking.dietaryConfirmationRequired && !nextBooking.dietaryConfirmedByChef
+                        ? ' · Confirmação necessária antes do pagamento'
+                        : ' · Confirmadas'}
+                    </Text>
+                    {nextBooking.dietaryConfirmationRequired && !nextBooking.dietaryConfirmedByChef ? (
+                      <Button
+                        label="Confirmar restrições alimentares"
+                        size="sm"
+                        variant="outline"
+                        onPress={() => confirmDietaryRestrictions(nextBooking.id)}
+                      />
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
             ) : (
               <Text style={[styles.subTxt, { color: palette.textMuted }]}>
@@ -171,8 +201,14 @@ export default function ProTodayScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
-                    {bk.menuTitle} · {formatDateBR(bk.date)} às {bk.time}
+                    {bk.menuTitle} · {formatDateBR(bk.date)} · {bk.time}
+                    {bk.endTime ? ` – ${bk.endTime}` : ''}
                   </Text>
+                  {bk.allergies.length > 0 ? (
+                    <Text style={[styles.subTxt, { color: palette.warning }]}>
+                      Restrições: {bk.allergies.join(', ')}
+                    </Text>
+                  ) : null}
                   <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
                     <Button
                       label="Aceitar"
@@ -205,7 +241,8 @@ export default function ProTodayScreen() {
               >
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.agendaTitle, { color: palette.text }]}>
-                    {formatDateBR(bk.date)} · {bk.time} — {bk.clientName}
+                    {formatDateBR(bk.date)} · {bk.time}
+                    {bk.endTime ? `–${bk.endTime}` : ''} — {bk.clientName}
                   </Text>
                   <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
                     {bk.menuTitle} ({bk.guests} pessoas)

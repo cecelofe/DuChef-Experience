@@ -7,7 +7,7 @@ import {
 } from '@/src/services/pricing';
 import { formatBRL, formatDateBR } from '@/src/theme/tokens';
 import { Booking, Chef, Experience, IngredientProvider } from '@/src/types/duchef';
-import { parseDatePreferenceToIso } from '@/src/utils/dates';
+import { isValidTimeHHMM, parseDatePreferenceToIso } from '@/src/utils/dates';
 
 export interface FindChefRequest {
   query?: string;
@@ -163,8 +163,10 @@ export function matchChefsForRequest(
   const approved = chefs.filter((c) => c.approvalStatus === 'approved' && c.menus.length > 0);
   const baseDate = req.baseDate ?? new Date();
 
-  const guests = Math.max(1, Math.round(req.guests ?? parseGuests(text)));
-  const budget = Math.max(0, req.budget ?? parseBudget(text, guests));
+  const rawGuests = req.guests ?? parseGuests(text);
+  const guests = Number.isFinite(rawGuests) ? Math.max(1, Math.round(rawGuests)) : 6;
+  const rawBudget = req.budget ?? parseBudget(text, guests);
+  const budget = Number.isFinite(rawBudget) ? Math.max(0, rawBudget) : 0;
   const budgetCents = toCents(budget);
   const detected = req.specialtyCategory
     ? { categoryId: req.specialtyCategory, label: req.specialtyCategory }
@@ -175,7 +177,7 @@ export function matchChefsForRequest(
   const parsedDate = req.dateIso
     ? { isoDate: req.dateIso, label: formatDateBR(req.dateIso) }
     : parseDatePreferenceToIso(req.datePreference || text, baseDate);
-  const timeSlot = req.timeSlot ?? '20:00';
+  const timeSlot = req.timeSlot && isValidTimeHHMM(req.timeSlot) ? req.timeSlot : '20:00';
   const ingredientProvider = req.ingredientProvider ?? 'chef';
   const activeBookings = req.bookings ?? [];
 
@@ -217,7 +219,10 @@ export function matchChefsForRequest(
     const withinBudget = priceBreakdown.totalPriceCents <= budgetCents;
 
     const dateFree = chef.availableDates.includes(parsedDate.isoDate);
-    const conflict = hasScheduleConflict(chef.id, parsedDate.isoDate, timeSlot, activeBookings);
+    const conflict = hasScheduleConflict(chef.id, parsedDate.isoDate, timeSlot, activeBookings, {
+      durationHours: baseMenu.durationHours,
+      distanceKm: chef.distanceKm,
+    });
     const isAvailableOnDateTime = dateFree && !conflict;
 
     const matchesCity =

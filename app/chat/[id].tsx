@@ -2,7 +2,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -56,6 +58,7 @@ export default function CleanChatScreen() {
   const [recording, setRecording] = useState(false);
   const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
   const [photoModal, setPhotoModal] = useState(false);
+  const [busyMsgId, setBusyMsgId] = useState<string | null>(null);
 
   useEffect(() => {
     if (conv && conv.unreadCount > 0) {
@@ -141,7 +144,10 @@ export default function CleanChatScreen() {
   };
 
   return (
-    <View style={[styles.root, { backgroundColor: palette.background }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={[styles.root, { backgroundColor: palette.background }]}
+    >
       {/* Top Bar */}
       <View
         style={[
@@ -272,9 +278,18 @@ export default function CleanChatScreen() {
                       </Text>
                       {msg.proposalData.status !== 'aceita' ? (
                         <Button
-                          label="Aceitar orçamento"
+                          label={busyMsgId === msg.id ? 'Processando...' : 'Aceitar orçamento'}
                           size="sm"
-                          onPress={() => acceptProposalInChat(conv.id, msg.id)}
+                          disabled={busyMsgId === msg.id}
+                          onPress={() => {
+                            if (busyMsgId === msg.id) return;
+                            setBusyMsgId(msg.id);
+                            try {
+                              acceptProposalInChat(conv.id, msg.id);
+                            } finally {
+                              setBusyMsgId(null);
+                            }
+                          }}
                         />
                       ) : null}
                     </View>
@@ -417,7 +432,7 @@ export default function CleanChatScreen() {
           </View>
         </View>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

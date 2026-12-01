@@ -121,3 +121,93 @@ export function parseDatePreferenceToIso(
   }
   return { isoDate: getNextWeekdayIsoDate(6, baseDate), label: 'Próximo sábado' };
 }
+
+/** Validate real 24-hour HH:MM clock string (00:00 through 23:59). */
+export function isValidTimeHHMM(time: string): boolean {
+  if (typeof time !== 'string') return false;
+  const match = time.trim().match(/^(\d{2}):(\d{2})$/);
+  if (!match) return false;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  return Number.isInteger(hours) && Number.isInteger(minutes) && hours >= 0 && hours <= 23 && minutes >= 0 && minutes <= 59;
+}
+
+/** Parse HH:MM into minutes since midnight (returns -1 if invalid). */
+export function parseTimeToMinutes(time: string): number {
+  if (!isValidTimeHHMM(time)) return -1;
+  const [h, m] = time.trim().split(':').map(Number);
+  return h * 60 + m;
+}
+
+/** Format minutes since midnight (wrapping modulo 24h cleanly for display) to HH:MM. */
+export function formatMinutesToTime(totalMinutes: number): string {
+  const safe = ((Math.round(totalMinutes) % 1440) + 1440) % 1440;
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** Estimate one-way travel buffer minutes from distance in km. */
+export function computeTravelMinutes(distanceKm = 0): number {
+  const safeDist = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0;
+  if (safeDist <= 2) return 20;
+  if (safeDist <= 5) return 30;
+  if (safeDist <= 10) return 45;
+  return 60;
+}
+
+export interface ServiceScheduleWindow {
+  startTime: string;
+  endTime: string;
+  durationHours: number;
+  durationMinutes: number;
+  prepMinutes: number;
+  travelMinutes: number;
+  startMin: number;
+  endMin: number;
+  /** Full agenda block start (service start minus prep & outbound travel). */
+  blockedStartMin: number;
+  /** Full agenda block end (service end plus return travel). */
+  blockedEndMin: number;
+}
+
+/** Compute service window and full chef agenda lock window (prep + travel + service + return). */
+export function computeServiceScheduleWindow(params: {
+  startTime: string;
+  durationHours: number;
+  distanceKm?: number;
+  prepMinutes?: number;
+}): ServiceScheduleWindow {
+  const startMin = parseTimeToMinutes(params.startTime);
+  const safeStartMin = startMin >= 0 ? startMin : 20 * 60;
+  const safeDurationHours = Number.isFinite(params.durationHours)
+    ? Math.max(1, Math.min(12, params.durationHours))
+    : 4;
+  const durationMinutes = Math.round(safeDurationHours * 60);
+  const prepMinutes = Number.isFinite(params.prepMinutes)
+    ? Math.max(0, Math.round(params.prepMinutes!))
+    : 60;
+  const travelMinutes = computeTravelMinutes(params.distanceKm ?? 0);
+  const endMin = safeStartMin + durationMinutes;
+
+  return {
+    startTime: formatMinutesToTime(safeStartMin),
+    endTime: formatMinutesToTime(endMin),
+    durationHours: safeDurationHours,
+    durationMinutes,
+    prepMinutes,
+    travelMinutes,
+    startMin: safeStartMin,
+    endMin,
+    blockedStartMin: safeStartMin - prepMinutes - travelMinutes,
+    blockedEndMin: endMin + travelMinutes,
+  };
+}
+
+/** Return true if two schedule windows overlap at any point (open-interval overlap). */
+export function scheduleWindowsOverlap(
+  a: Pick<ServiceScheduleWindow, 'blockedStartMin' | 'blockedEndMin'>,
+  b: Pick<ServiceScheduleWindow, 'blockedStartMin' | 'blockedEndMin'>
+): boolean {
+  return a.blockedStartMin < b.blockedEndMin && b.blockedStartMin < a.blockedEndMin;
+}

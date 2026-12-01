@@ -6,6 +6,16 @@ export function toCents(brl: number): number {
   return Math.round(brl * 100);
 }
 
+/** Validate finite non-negative numeric input. */
+export function isFiniteNonNegative(value: number): boolean {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+/** Validate finite positive integer guests count. */
+export function isValidIntegerGuests(guests: number): boolean {
+  return typeof guests === 'number' && Number.isInteger(guests) && guests >= 1;
+}
+
 /** Convert integer centavos into BRL decimal value rounded to 2 decimal places. */
 export function fromCents(cents: number): number {
   if (!Number.isFinite(cents)) return 0;
@@ -141,6 +151,75 @@ export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdow
     platformFee: fromCents(platformFeeCents),
     platformCommission: fromCents(platformCommissionCents),
     discountAmount: fromCents(discountAmountCents),
+    totalPrice: fromCents(totalPriceCents),
+    chefNetPayout: fromCents(chefNetPayoutCents),
+    pricePerGuestFinal: fromCents(pricePerGuestFinalCents),
+  };
+}
+
+/**
+ * Reconcile a negotiated proposal total strictly in integer cents without silently altering
+ * the agreed final price (`totalPriceCents === negotiatedTotalCents`).
+ */
+export function buildNegotiatedProposalPricing(input: {
+  negotiatedTotalCents: number;
+  guests: number;
+  ingredientProvider: IngredientProvider;
+  addons: BookingAddon[];
+  distanceKm?: number;
+  commissionPercent?: number;
+  clientServiceFeePercent?: number;
+}): PriceBreakdownResult {
+  const guests = Math.max(1, Math.round(Number.isFinite(input.guests) ? input.guests : 1));
+  const totalPriceCents = Math.max(0, Math.round(input.negotiatedTotalCents));
+  const serviceFeeRate = Math.min(25, Math.max(0, input.clientServiceFeePercent ?? 5));
+  const subtotalBeforeFeeCents = Math.round((totalPriceCents * 100) / (100 + serviceFeeRate));
+  const platformFeeCents = Math.max(0, totalPriceCents - subtotalBeforeFeeCents);
+
+  const desiredIngredientsCents =
+    (input.ingredientProvider === 'chef' ? 3600 : input.ingredientProvider === 'conjunto' ? 1800 : 0) *
+    guests;
+  const desiredTravelCents = calculateTravelFeeCents(input.distanceKm ?? 0);
+  const desiredAddonsCents = input.addons.reduce(
+    (acc, item) => acc + Math.max(0, toCents(item.price)),
+    0
+  );
+
+  let remaining = subtotalBeforeFeeCents;
+  const addonsTotalCents = Math.min(remaining, desiredAddonsCents);
+  remaining -= addonsTotalCents;
+  const travelFeeCents = Math.min(remaining, desiredTravelCents);
+  remaining -= travelFeeCents;
+  const ingredientsCostCents = Math.min(remaining, desiredIngredientsCents);
+  remaining -= ingredientsCostCents;
+  const baseSubtotalCents = remaining;
+
+  const commissionRate = Math.min(35, Math.max(0, input.commissionPercent ?? 10));
+  const platformCommissionCents = Math.round((subtotalBeforeFeeCents * commissionRate) / 100);
+  const chefNetPayoutCents = Math.max(0, subtotalBeforeFeeCents - platformCommissionCents);
+  const pricePerGuestFinalCents = Math.round(totalPriceCents / guests);
+
+  return {
+    baseSubtotalCents,
+    ingredientsCostCents,
+    travelFeeCents,
+    addonsTotalCents,
+    subtotalBeforeFeeCents,
+    platformFeeCents,
+    platformCommissionCents,
+    discountAmountCents: 0,
+    totalPriceCents,
+    chefNetPayoutCents,
+    pricePerGuestFinalCents,
+
+    baseSubtotal: fromCents(baseSubtotalCents),
+    ingredientsCost: fromCents(ingredientsCostCents),
+    travelFee: fromCents(travelFeeCents),
+    addonsTotal: fromCents(addonsTotalCents),
+    subtotalBeforeFee: fromCents(subtotalBeforeFeeCents),
+    platformFee: fromCents(platformFeeCents),
+    platformCommission: fromCents(platformCommissionCents),
+    discountAmount: 0,
     totalPrice: fromCents(totalPriceCents),
     chefNetPayout: fromCents(chefNetPayoutCents),
     pricePerGuestFinal: fromCents(pricePerGuestFinalCents),

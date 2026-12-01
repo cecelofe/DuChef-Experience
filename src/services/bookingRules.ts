@@ -1,4 +1,12 @@
-import { calculateBookingPrice, PriceBreakdownResult, validateCoupon } from '@/src/services/pricing';
+import {
+  buildNegotiatedProposalPricing,
+  calculateBookingPrice,
+  isFiniteNonNegative,
+  isValidIntegerGuests,
+  PriceBreakdownResult,
+  toCents,
+  validateCoupon,
+} from '@/src/services/pricing';
 import {
   Booking,
   BookingAddon,
@@ -7,8 +15,15 @@ import {
   Coupon,
   IngredientProvider,
   PaymentMethod,
+  QuoteProposal,
 } from '@/src/types/duchef';
-import { isIsoDateInPast } from '@/src/utils/dates';
+import {
+  computeServiceScheduleWindow,
+  isIsoDateInPast,
+  isValidTimeHHMM,
+  scheduleWindowsOverlap,
+  ServiceScheduleWindow,
+} from '@/src/utils/dates';
 
 let idSequence = 0;
 
@@ -19,7 +34,7 @@ export function generateUniqueId(prefix: string): string {
   return `${prefix}-${Date.now()}-${idSequence}-${rand}`;
 }
 
-/** Generate unique human-readable booking code (e.g., DC-2026-901) without colliding. */
+/** Generate unique human-readable booking code without colliding. */
 export function generateUniqueBookingCode(existingCodes: string[], baseDate: Date = new Date()): string {
   const year = baseDate.getFullYear();
   const used = new Set(existingCodes);
@@ -30,7 +45,7 @@ export function generateUniqueBookingCode(existingCodes: string[], baseDate: Dat
   return `DC-${year}-${num}`;
 }
 
-/** Generate unique proposal code (e.g., ORC-2026-401) without colliding. */
+/** Generate unique proposal code without colliding. */
 export function generateUniqueProposalCode(existingCodes: string[], baseDate: Date = new Date()): string {
   const year = baseDate.getFullYear();
   const used = new Set(existingCodes);
@@ -95,7 +110,7 @@ export const BOOKING_STATUS_META: Record<
 export const VALID_BOOKING_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
   solicitado: ['proposta_recebida', 'aceito', 'cancelado'],
   proposta_recebida: ['aceito', 'cancelado'],
-  aceito: ['pago_simulado', 'preparo', 'cancelado'],
+  aceito: ['pago_simulado', 'cancelado'],
   pago_simulado: ['preparo', 'cancelado'],
   preparo: ['a_caminho', 'cancelado'],
   a_caminho: ['em_andamento', 'cancelado'],
@@ -109,41 +124,94 @@ export function canTransitionBookingStatus(from: BookingStatus, to: BookingStatu
   return VALID_BOOKING_TRANSITIONS[from]?.includes(to) ?? false;
 }
 
-/** Check whether a chef already has a non-cancelled booking at the same date and time. */
+/** Validate full state transition including mandatory simulated payment gate before preparation. */
+export function validateStatusTransition(
+  booking: Pick<Booking, 'status' | 'paymentStatus'>,
+  nextStatus: BookingStatus
+): { ok: true } | { ok: false; error: string } {
+  if (!canTransitionBookingStatus(booking.status, nextStatus)) {
+    return {
+      ok: false,
+      error: `Transição inválida de "${BOOKING_STATUS_META[booking.status].label}" para "${BOOKING_STATUS_META[nextStatus].label}".`,
+    };
+  }
+  const executionStatuses: BookingStatus[] = ['preparo', 'a_caminho', 'em_andamento', 'concluido'];
+  if (executionStatuses.includes(nextStatus) && booking.paymentStatus !== 'simulado_pago') {
+    return {
+      ok: false,
+      error: 'Não é possível iniciar o preparo antes da confirmação do pagamento simulado.',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * Check whether a chef has any non-cancelled booking whose full service window
+ * (prep + travel + duration + return travel) overlaps the requested date & startTime.
+ */
 export function hasScheduleConflict(
   chefId: string,
   dateIso: string,
-  timeSlot: string,
+  startTime: string,
   bookings: Booking[],
-  ignoreBookingId?: string
+  opts?: {
+    durationHours?: number;
+    distanceKm?: number;
+    ignoreBookingId?: string;
+  }
 ): boolean {
-  return bookings.some(
-    (bk) =>
-      bk.id !== ignoreBookingId &&
-      bk.chefId === chefId &&
-      bk.date === dateIso &&
-      bk.time === timeSlot &&
-      bk.status !== 'cancelado'
-  );
+  if (!isValidTimeHHMM(startTime)) return true;
+  const candidate = computeServiceScheduleWindow({
+    startTime,
+    durationHours: opts?.durationHours ?? 4,
+    distanceKm: opts?.distanceKm ?? 0,
+  });
+
+  return bookings.some((bk) => {
+    if (bk.id === opts?.ignoreBookingId || bk.chefId !== chefId || bk.date !== dateIso) {
+      return false;
+    }
+    if (bk.status === 'cancelado') return false;
+    const existing = computeServiceScheduleWindow({
+      startTime: bk.time,
+      durationHours: bk.durationHours ?? 4,
+      distanceKm: opts?.distanceKm ?? 0,
+      prepMinutes: bk.prepMinutes ?? 60,
+    });
+    return scheduleWindowsOverlap(candidate, existing);
+  });
 }
 
-/** Check whether the same client already submitted an equivalent active booking (duplicate guard). */
+/** Check whether the same client already submitted an overlapping active booking (duplicate guard). */
 export function isDuplicateClientBooking(
   clientName: string,
   chefId: string,
   dateIso: string,
-  timeSlot: string,
-  bookings: Booking[]
+  startTime: string,
+  bookings: Booking[],
+  durationHours = 4,
+  distanceKm = 0
 ): boolean {
   const normalizedClient = clientName.trim().toLowerCase();
-  return bookings.some(
-    (bk) =>
-      bk.clientName.trim().toLowerCase() === normalizedClient &&
-      bk.chefId === chefId &&
-      bk.date === dateIso &&
-      bk.time === timeSlot &&
-      bk.status !== 'cancelado'
-  );
+  if (!isValidTimeHHMM(startTime)) return false;
+  const candidate = computeServiceScheduleWindow({ startTime, durationHours, distanceKm });
+  return bookings.some((bk) => {
+    if (
+      bk.clientName.trim().toLowerCase() !== normalizedClient ||
+      bk.chefId !== chefId ||
+      bk.date !== dateIso ||
+      bk.status === 'cancelado'
+    ) {
+      return false;
+    }
+    const existing = computeServiceScheduleWindow({
+      startTime: bk.time,
+      durationHours: bk.durationHours ?? 4,
+      distanceKm,
+      prepMinutes: bk.prepMinutes ?? 60,
+    });
+    return scheduleWindowsOverlap(candidate, existing);
+  });
 }
 
 export interface BookingDraftInput {
@@ -170,6 +238,7 @@ export type BookingValidationResult =
       chef: Chef;
       menuTitle: string;
       pricing: PriceBreakdownResult;
+      scheduleWindow: ServiceScheduleWindow;
       appliedCoupon?: Coupon;
       dietaryConfirmationRequired: boolean;
     }
@@ -178,7 +247,19 @@ export type BookingValidationResult =
       error: string;
     };
 
-/** Full pre-submission booking validation (availability, duplicates, capacity, coupon re-check, cents math). */
+/** Compute whether a set of allergies requires explicit confirmation from the chef/menu. */
+export function requiresDietaryConfirmation(
+  allergies: string[],
+  chef: Pick<Chef, 'verifiedDietaryTags'>,
+  menuDietaryTags: string[] = []
+): boolean {
+  if (!allergies || allergies.length === 0) return false;
+  return allergies.some(
+    (tag) => !chef.verifiedDietaryTags.includes(tag) && !menuDietaryTags.includes(tag)
+  );
+}
+
+/** Full pre-submission booking validation (clock time, integer guests, overlaps, capacity, coupon re-check, cents math). */
 export function validateBookingCreation(
   input: BookingDraftInput,
   ctx: {
@@ -211,7 +292,10 @@ export function validateBookingCreation(
   if (!input.address || input.address.trim().length < 6) {
     return { ok: false, error: 'Informe o endereço completo para o atendimento.' };
   }
-  if (!Number.isFinite(input.guests) || input.guests < menu.minGuests) {
+  if (!isValidIntegerGuests(input.guests)) {
+    return { ok: false, error: 'O número de convidados deve ser um número inteiro positivo.' };
+  }
+  if (input.guests < menu.minGuests) {
     return {
       ok: false,
       error: `Este cardápio requer no mínimo ${menu.minGuests} convidados.`,
@@ -232,26 +316,50 @@ export function validateBookingCreation(
       error: `${chef.name} não possui agenda livre na data selecionada.`,
     };
   }
-  if (!input.time || !/^\d{2}:\d{2}$/.test(input.time)) {
-    return { ok: false, error: 'Selecione um horário válido para o atendimento.' };
+  if (!isValidTimeHHMM(input.time)) {
+    return { ok: false, error: 'Informe um horário real válido no formato HH:MM (00:00 a 23:59).' };
   }
-  if (isDuplicateClientBooking(input.clientName, chef.id, input.date, input.time, ctx.bookings)) {
-    return {
-      ok: false,
-      error: `Você já possui uma reserva ativa com ${chef.name} nesta data e horário.`,
-    };
-  }
-  if (hasScheduleConflict(chef.id, input.date, input.time, ctx.bookings)) {
-    return {
-      ok: false,
-      error: `${chef.name} já possui outro evento agendado para este mesmo dia e horário.`,
-    };
-  }
-  if (menu.pricePerGuest < 0 || chef.distanceKm < 0 || input.addons.some((a) => a.price < 0)) {
+  if (
+    !isFiniteNonNegative(menu.pricePerGuest) ||
+    !isFiniteNonNegative(chef.distanceKm) ||
+    input.addons.some((a) => !isFiniteNonNegative(a.price))
+  ) {
     return { ok: false, error: 'Foram detectados valores monetários inválidos no pedido.' };
   }
+  if (
+    isDuplicateClientBooking(
+      input.clientName,
+      chef.id,
+      input.date,
+      input.time,
+      ctx.bookings,
+      menu.durationHours,
+      chef.distanceKm
+    )
+  ) {
+    return {
+      ok: false,
+      error: `Você já possui uma reserva ativa com ${chef.name} em conflito com este horário.`,
+    };
+  }
+  if (
+    hasScheduleConflict(chef.id, input.date, input.time, ctx.bookings, {
+      durationHours: menu.durationHours,
+      distanceKm: chef.distanceKm,
+    })
+  ) {
+    return {
+      ok: false,
+      error: `${chef.name} já possui outro evento sobreposto (considerando preparo e deslocamento).`,
+    };
+  }
 
-  // Compute baseline without coupon first, then re-validate coupon against exact subtotal
+  const scheduleWindow = computeServiceScheduleWindow({
+    startTime: input.time,
+    durationHours: menu.durationHours,
+    distanceKm: chef.distanceKm,
+  });
+
   const basePricing = calculateBookingPrice({
     pricePerGuest: menu.pricePerGuest,
     guests: input.guests,
@@ -286,8 +394,10 @@ export function validateBookingCreation(
     return { ok: false, error: 'O valor final da reserva deve ser maior que zero.' };
   }
 
-  const unverifiedAllergies = input.allergies.filter(
-    (tag) => !chef.verifiedDietaryTags.includes(tag) && !menu.dietaryTags.includes(tag)
+  const dietaryConfirmationRequired = requiresDietaryConfirmation(
+    input.allergies,
+    chef,
+    menu.dietaryTags
   );
 
   return {
@@ -295,7 +405,144 @@ export function validateBookingCreation(
     chef,
     menuTitle: menu.title,
     pricing: finalPricing,
+    scheduleWindow,
     appliedCoupon,
-    dietaryConfirmationRequired: unverifiedAllergies.length > 0,
+    dietaryConfirmationRequired,
+  };
+}
+
+export type ProposalAcceptanceValidation =
+  | {
+      ok: true;
+      chef: Chef;
+      menuId: string;
+      menuTitle: string;
+      pricing: PriceBreakdownResult;
+      scheduleWindow: ServiceScheduleWindow;
+      dietaryConfirmationRequired: boolean;
+    }
+  | {
+      ok: false;
+      error: string;
+    };
+
+/**
+ * Re-validate every booking precondition when converting a commercial proposal into an accepted booking,
+ * preserving negotiated total, menu, guests, ingredient policy, addons and dietary restrictions.
+ */
+export function validateProposalAcceptance(
+  proposal: QuoteProposal,
+  ctx: {
+    chefs: Chef[];
+    bookings: Booking[];
+    commissionPercent: number;
+    clientServiceFeePercent: number;
+    baseDate?: Date;
+  }
+): ProposalAcceptanceValidation {
+  if (proposal.status === 'aceita') {
+    return { ok: false, error: 'Esta proposta já foi aceita anteriormente.' };
+  }
+  if (proposal.status !== 'enviada') {
+    return {
+      ok: false,
+      error: 'Aguarde o chef enviar a proposta antes de aceitá-la.',
+    };
+  }
+
+  const chef = ctx.chefs.find((c) => c.id === proposal.chefId);
+  if (!chef) {
+    return { ok: false, error: 'O profissional desta proposta não está mais disponível.' };
+  }
+  if (chef.approvalStatus !== 'approved') {
+    return { ok: false, error: `${chef.name} não está ativo para novos atendimentos.` };
+  }
+  if (!chef.menus || chef.menus.length === 0) {
+    return { ok: false, error: `${chef.name} não possui cardápios disponíveis no momento.` };
+  }
+
+  const menu = proposal.menuId
+    ? chef.menus.find((m) => m.id === proposal.menuId) ?? chef.menus[0]
+    : chef.menus[0];
+
+  if (!proposal.clientName.trim()) {
+    return { ok: false, error: 'Nome do cliente ausente na proposta.' };
+  }
+  if (!proposal.address || proposal.address.trim().length < 6) {
+    return { ok: false, error: 'Endereço completo obrigatório para aceitar a proposta.' };
+  }
+  if (!isValidIntegerGuests(proposal.guests)) {
+    return { ok: false, error: 'Número de convidados inválido na proposta.' };
+  }
+  if (proposal.guests < menu.minGuests) {
+    return { ok: false, error: `Mínimo de ${menu.minGuests} convidados para este cardápio.` };
+  }
+  if (proposal.guests > chef.maxGuests) {
+    return { ok: false, error: `${chef.name} atende no máximo ${chef.maxGuests} convidados.` };
+  }
+  if (!proposal.date || isIsoDateInPast(proposal.date, ctx.baseDate)) {
+    return { ok: false, error: 'A data desta proposta já expirou.' };
+  }
+  if (!chef.availableDates.includes(proposal.date)) {
+    return { ok: false, error: `${chef.name} não está mais disponível na data ${proposal.date}.` };
+  }
+  if (!isValidTimeHHMM(proposal.time)) {
+    return { ok: false, error: 'Horário inválido na proposta.' };
+  }
+
+  const negotiatedCents =
+    typeof proposal.estimatedTotalCents === 'number' && Number.isFinite(proposal.estimatedTotalCents)
+      ? Math.round(proposal.estimatedTotalCents)
+      : toCents(proposal.estimatedTotal);
+  if (!Number.isFinite(negotiatedCents) || negotiatedCents <= 0) {
+    return { ok: false, error: 'Valor negociado inválido na proposta.' };
+  }
+  if (proposal.addons.some((a) => !isFiniteNonNegative(a.price))) {
+    return { ok: false, error: 'Adicionais inválidos na proposta.' };
+  }
+
+  const durationHours = proposal.durationHours ?? menu.durationHours;
+  if (
+    hasScheduleConflict(chef.id, proposal.date, proposal.time, ctx.bookings, {
+      durationHours,
+      distanceKm: chef.distanceKm,
+    })
+  ) {
+    return {
+      ok: false,
+      error: `${chef.name} já possui outro atendimento sobreposto neste dia e horário.`,
+    };
+  }
+
+  const scheduleWindow = computeServiceScheduleWindow({
+    startTime: proposal.time,
+    durationHours,
+    distanceKm: chef.distanceKm,
+  });
+
+  const pricing = buildNegotiatedProposalPricing({
+    negotiatedTotalCents: negotiatedCents,
+    guests: proposal.guests,
+    ingredientProvider: proposal.ingredientProvider,
+    addons: proposal.addons,
+    distanceKm: chef.distanceKm,
+    commissionPercent: ctx.commissionPercent,
+    clientServiceFeePercent: ctx.clientServiceFeePercent,
+  });
+
+  const dietaryConfirmationRequired = requiresDietaryConfirmation(
+    proposal.allergies,
+    chef,
+    menu.dietaryTags
+  );
+
+  return {
+    ok: true,
+    chef,
+    menuId: proposal.menuId ?? menu.id,
+    menuTitle: proposal.menuTitle ?? menu.title,
+    pricing,
+    scheduleWindow,
+    dietaryConfirmationRequired,
   };
 }

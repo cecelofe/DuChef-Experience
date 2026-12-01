@@ -24,6 +24,7 @@ export default function ProAgendaScreen() {
     bookings,
     proSettings,
     toggleChefDateAvailability,
+    confirmDietaryRestrictions,
     updateBookingStatus,
     cancelBooking,
     conversations,
@@ -181,9 +182,41 @@ export default function ProAgendaScreen() {
                     {bk.clientName} · {bk.menuTitle}
                   </Text>
                   <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                    {formatDateBR(bk.date)} às {bk.time} · {bk.guests} pessoas · Líquido {formatBRL(bk.chefNetPayout)}
+                    {formatDateBR(bk.date)} · {bk.time}
+                    {bk.endTime ? ` – ${bk.endTime}` : ''} · {bk.guests} pessoas · Líquido {formatBRL(bk.chefNetPayout)}
                   </Text>
+                  {bk.allergies.length > 0 ? (
+                    <Text
+                      style={[
+                        styles.sub,
+                        {
+                          color:
+                            bk.dietaryConfirmationRequired && !bk.dietaryConfirmedByChef
+                              ? palette.warning
+                              : palette.success,
+                        },
+                      ]}
+                    >
+                      Restrições: {bk.allergies.join(', ')}
+                      {bk.dietaryConfirmationRequired && !bk.dietaryConfirmedByChef
+                        ? ' · Pendente confirmação do chef'
+                        : ' · Confirmadas'}
+                    </Text>
+                  ) : null}
+                  {bk.status === 'aceito' && bk.paymentStatus !== 'simulado_pago' ? (
+                    <Text style={[styles.sub, { color: palette.info }]}>
+                      Aguardando pagamento simulado do cliente antes de iniciar preparo.
+                    </Text>
+                  ) : null}
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
+                    {bk.dietaryConfirmationRequired && !bk.dietaryConfirmedByChef ? (
+                      <Button
+                        label="Confirmar restrições"
+                        size="sm"
+                        variant="outline"
+                        onPress={() => confirmDietaryRestrictions(bk.id)}
+                      />
+                    ) : null}
                     {bk.status === 'solicitado' ? (
                       <Button
                         label="Aceitar"
@@ -191,7 +224,7 @@ export default function ProAgendaScreen() {
                         onPress={() => updateBookingStatus(bk.id, 'aceito')}
                       />
                     ) : null}
-                    {bk.status === 'aceito' || bk.status === 'pago_simulado' ? (
+                    {bk.status === 'pago_simulado' && bk.paymentStatus === 'simulado_pago' ? (
                       <Button
                         label="Iniciar preparo"
                         size="sm"

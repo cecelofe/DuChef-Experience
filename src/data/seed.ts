@@ -18,7 +18,7 @@ import {
   SupportTicket,
   UserProfile,
 } from '@/src/types/duchef';
-import { getRelativeIsoDate } from '@/src/utils/dates';
+import { computeServiceScheduleWindow, getRelativeIsoDate } from '@/src/utils/dates';
 import { CHEFS } from './chefs';
 import { CHEF_PORTRAITS, FOOD_PHOTOS } from './photos';
 
@@ -121,95 +121,127 @@ function paymentStatusForBooking(status: BookingStatus): PaymentStatus {
 
 const YEAR_NOW = new Date().getFullYear();
 
+const SEED_BOOKINGS_BUILDER = (): Booking[] => {
+  const usedSlots = new Set<string>();
+  return CLIENT_NAMES.map((clientName, i) => {
+    const chef = i < 5 ? CHEFS[i % 2] : CHEFS[i % 20];
+    const menu = chef.menus[0];
+    const guests = Math.max(menu.minGuests, 2 + ((i * 2) % 10));
+    const ingredientProvider = i % 3 === 0 ? 'cliente' : 'chef';
+    const addons = i % 4 === 0 ? [{ id: 'addon-wine', label: 'Harmonização de Vinhos', price: 140 }] : [];
+    const coupon = i === 0 ? INITIAL_COUPONS[0] : null;
+    const pricing = calculateBookingPrice({
+      pricePerGuest: menu.pricePerGuest,
+      guests,
+      ingredientProvider,
+      addons,
+      distanceKm: chef.distanceKm,
+      coupon,
+      commissionPercent: INITIAL_PLATFORM_SETTINGS.commissionPercent,
+      clientServiceFeePercent: INITIAL_PLATFORM_SETTINGS.clientServiceFeePercent,
+    });
+
+    const status = STATUS_CYCLE[i % STATUS_CYCLE.length];
+    let date =
+      status === 'concluido'
+        ? getRelativeIsoDate(-(5 + i))
+        : status === 'cancelado'
+          ? getRelativeIsoDate(-(2 + (i % 4)))
+          : chef.availableDates[Math.min(chef.availableDates.length - 1, 2 + (i % 5))] ??
+            getRelativeIsoDate(7 + i);
+
+    const time = i % 2 === 0 ? '20:30' : '13:30';
+    // Guarantee zero schedule overlaps in initial seed
+    while (usedSlots.has(`${chef.id}|${date}`)) {
+      date = getRelativeIsoDate(20 + i);
+    }
+    if (status !== 'cancelado') {
+      usedSlots.add(`${chef.id}|${date}`);
+    }
+
+    const sched = computeServiceScheduleWindow({
+      startTime: time,
+      durationHours: menu.durationHours,
+      distanceKm: chef.distanceKm,
+    });
+    const dietaryConfirmationRequired =
+      i % 3 === 0 && !chef.verifiedDietaryTags.includes('Sem Lactose');
+
+    return {
+      id: `bk-${String(i + 1).padStart(2, '0')}`,
+      code: `DC-${YEAR_NOW}-${840 + i}`,
+      chefId: chef.id,
+      clientName,
+      serviceType: chef.services[0],
+      menuId: menu.id,
+      menuTitle: menu.title,
+      selectedDishIds: [],
+      date,
+      time: sched.startTime,
+      endTime: sched.endTime,
+      durationHours: sched.durationHours,
+      prepMinutes: sched.prepMinutes,
+      travelMinutes: sched.travelMinutes,
+      guests,
+      address:
+        clientName === 'Camila Duarte'
+          ? INITIAL_USER_PROFILE.address
+          : `Rua Exemplo, ${210 + i * 15} · ${chef.neighborhood}, ${chef.city}`,
+      dietaryNotes: i % 3 === 0 ? '1 convidado sem lactose.' : 'Sem restrições informadas.',
+      allergies: i % 3 === 0 ? ['Sem Lactose'] : [],
+      dietaryConfirmationRequired,
+      dietaryConfirmedByChef:
+        status === 'solicitado' ? !dietaryConfirmationRequired : true,
+      dietaryConfirmedAt:
+        status === 'solicitado' ? undefined : getRelativeIsoDate(-4),
+      ingredientProvider,
+      addons,
+      baseSubtotal: pricing.baseSubtotal,
+      ingredientsCost: pricing.ingredientsCost,
+      travelFee: pricing.travelFee,
+      addonsTotal: pricing.addonsTotal,
+      platformFee: pricing.platformFee,
+      platformCommission: pricing.platformCommission,
+      discountAmount: pricing.discountAmount,
+      couponCode: pricing.discountAmountCents > 0 ? coupon?.code : undefined,
+      totalPrice: pricing.totalPrice,
+      chefNetPayout: pricing.chefNetPayout,
+      baseSubtotalCents: pricing.baseSubtotalCents,
+      ingredientsCostCents: pricing.ingredientsCostCents,
+      travelFeeCents: pricing.travelFeeCents,
+      addonsTotalCents: pricing.addonsTotalCents,
+      platformFeeCents: pricing.platformFeeCents,
+      platformCommissionCents: pricing.platformCommissionCents,
+      discountAmountCents: pricing.discountAmountCents,
+      totalPriceCents: pricing.totalPriceCents,
+      chefNetPayoutCents: pricing.chefNetPayoutCents,
+      paymentMethod: i % 2 === 0 ? 'cartao_simulado' : 'pix_simulado',
+      paymentStatus: paymentStatusForBooking(status),
+      status,
+      cancelReason: status === 'cancelado' ? 'Reagendamento familiar (Demonstração)' : undefined,
+      createdAt: getRelativeIsoDate(-6),
+      reviewed: status === 'concluido' && i !== 2,
+    };
+  });
+};
+
 // 21 realistic bookings computed cleanly through the integer-centavo pricing engine
-export const INITIAL_BOOKINGS: Booking[] = CLIENT_NAMES.map((clientName, i) => {
-  const chef = i < 5 ? CHEFS[i % 2] : CHEFS[i % 20];
+export const INITIAL_BOOKINGS: Booking[] = SEED_BOOKINGS_BUILDER();
+
+// 12 Commercial Quote Proposals with relative upcoming dates, menus, addons & allergies
+export const INITIAL_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_, i) => {
+  const chef = CHEFS[(i + 1) % 10]; // index 0 uses chef-2 whose availableDates[0] is free
   const menu = chef.menus[0];
-  const guests = Math.max(menu.minGuests, 2 + ((i * 2) % 10));
-  const ingredientProvider = i % 3 === 0 ? 'cliente' : 'chef';
-  const addons = i % 4 === 0 ? [{ id: 'addon-wine', label: 'Harmonização de Vinhos', price: 140 }] : [];
-  const coupon = i === 0 ? INITIAL_COUPONS[0] : null;
-  const pricing = calculateBookingPrice({
+  const guests = Math.max(menu.minGuests, 6 + (i % 8));
+  const status: QuoteProposal['status'] =
+    i < 4 ? 'enviada' : i < 9 ? 'solicitado' : 'recusada';
+  const addons = i % 3 === 0 ? [{ id: 'addon-wine', label: 'Curadoria de Harmonização de Vinhos', price: 140 }] : [];
+  const allergies = i % 2 === 0 ? ['Sem Glúten'] : [];
+  const estPricing = calculateBookingPrice({
     pricePerGuest: menu.pricePerGuest,
     guests,
-    ingredientProvider,
-    addons,
-    distanceKm: chef.distanceKm,
-    coupon,
-    commissionPercent: INITIAL_PLATFORM_SETTINGS.commissionPercent,
-    clientServiceFeePercent: INITIAL_PLATFORM_SETTINGS.clientServiceFeePercent,
-  });
-
-  const status = STATUS_CYCLE[i % STATUS_CYCLE.length];
-  const date =
-    status === 'concluido'
-      ? getRelativeIsoDate(-(5 + i))
-      : status === 'cancelado'
-        ? getRelativeIsoDate(-(2 + (i % 4)))
-        : chef.availableDates[Math.min(chef.availableDates.length - 1, 2 + (i % 5))] ??
-          getRelativeIsoDate(7 + i);
-  const time = i % 2 === 0 ? '20:30' : '13:30';
-
-  return {
-    id: `bk-${String(i + 1).padStart(2, '0')}`,
-    code: `DC-${YEAR_NOW}-${840 + i}`,
-    chefId: chef.id,
-    clientName,
-    serviceType: chef.services[0],
-    menuId: menu.id,
-    menuTitle: menu.title,
-    selectedDishIds: [],
-    date,
-    time,
-    guests,
-    address:
-      clientName === 'Camila Duarte'
-        ? INITIAL_USER_PROFILE.address
-        : `Rua Exemplo, ${210 + i * 15} · ${chef.neighborhood}, ${chef.city}`,
-    dietaryNotes: i % 3 === 0 ? '1 convidado sem lactose.' : 'Sem restrições informadas.',
-    allergies: i % 3 === 0 ? ['Sem Lactose'] : [],
-    dietaryConfirmationRequired: i % 3 === 0 && !chef.verifiedDietaryTags.includes('Sem Lactose'),
-    ingredientProvider,
-    addons,
-    baseSubtotal: pricing.baseSubtotal,
-    ingredientsCost: pricing.ingredientsCost,
-    travelFee: pricing.travelFee,
-    addonsTotal: pricing.addonsTotal,
-    platformFee: pricing.platformFee,
-    platformCommission: pricing.platformCommission,
-    discountAmount: pricing.discountAmount,
-    couponCode: pricing.discountAmountCents > 0 ? coupon?.code : undefined,
-    totalPrice: pricing.totalPrice,
-    chefNetPayout: pricing.chefNetPayout,
-    baseSubtotalCents: pricing.baseSubtotalCents,
-    ingredientsCostCents: pricing.ingredientsCostCents,
-    travelFeeCents: pricing.travelFeeCents,
-    addonsTotalCents: pricing.addonsTotalCents,
-    platformFeeCents: pricing.platformFeeCents,
-    platformCommissionCents: pricing.platformCommissionCents,
-    discountAmountCents: pricing.discountAmountCents,
-    totalPriceCents: pricing.totalPriceCents,
-    chefNetPayoutCents: pricing.chefNetPayoutCents,
-    paymentMethod: i % 2 === 0 ? 'cartao_simulado' : 'pix_simulado',
-    paymentStatus: paymentStatusForBooking(status),
-    status,
-    cancelReason: status === 'cancelado' ? 'Reagendamento familiar (Demonstração)' : undefined,
-    createdAt: getRelativeIsoDate(-6),
-    reviewed: status === 'concluido' && i !== 2,
-  };
-});
-
-// 12 Commercial Quote Proposals with relative upcoming dates
-export const INITIAL_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_, i) => {
-  const chef = CHEFS[i % 10];
-  const guests = Math.max(chef.menus[0].minGuests, 6 + (i % 10));
-  const status: QuoteProposal['status'] =
-    i < 3 ? 'enviada' : i < 6 ? 'solicitado' : i < 10 ? 'aceita' : 'recusada';
-  const estPricing = calculateBookingPrice({
-    pricePerGuest: chef.menus[0].pricePerGuest,
-    guests,
     ingredientProvider: 'chef',
-    addons: [],
+    addons,
     distanceKm: chef.distanceKm,
     commissionPercent: INITIAL_PLATFORM_SETTINGS.commissionPercent,
     clientServiceFeePercent: INITIAL_PLATFORM_SETTINGS.clientServiceFeePercent,
@@ -220,13 +252,20 @@ export const INITIAL_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_,
     chefId: chef.id,
     clientName: i < 4 ? 'Camila Duarte' : CLIENT_NAMES[3 + i],
     serviceType: chef.services[0],
-    date: getRelativeIsoDate(4 + i),
-    time: i % 2 === 0 ? '20:00' : '12:30',
+    menuId: menu.id,
+    menuTitle: menu.title,
+    durationHours: menu.durationHours,
+    date: chef.availableDates[i % 2] ?? getRelativeIsoDate(4 + i),
+    time: i === 0 ? '19:30' : i % 2 === 0 ? '20:00' : '12:30',
     guests,
     address: INITIAL_USER_PROFILE.address,
-    dietaryNotes: i % 2 === 0 ? 'Sem restrições.' : 'Incluir opção sem glúten (confirmar com chef).',
+    dietaryNotes: i % 2 === 0 ? '1 convidado com restrição ao glúten.' : 'Sem restrições.',
+    allergies,
+    ingredientProvider: 'chef',
+    addons,
     estimatedTotal: estPricing.totalPrice,
-    chefNote: `Proposta personalizada com menu "${chef.menus[0].title}" e serviço completo na cozinha.`,
+    estimatedTotalCents: estPricing.totalPriceCents,
+    chefNote: `Proposta personalizada com menu "${menu.title}" e serviço completo na cozinha.`,
     status,
     createdAt: getRelativeIsoDate(-2),
   };

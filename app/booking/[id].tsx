@@ -35,6 +35,7 @@ export default function BookingTrackerScreen() {
     palette,
     bookings,
     chefs,
+    confirmDietaryRestrictions,
     updateBookingStatus,
     confirmSimulatedPayment,
     cancelBooking,
@@ -91,7 +92,8 @@ export default function BookingTrackerScreen() {
             <View style={{ flex: 1 }}>
               <Text style={[styles.title, { color: palette.text }]}>Reserva {booking.code}</Text>
               <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                {formatDateBR(booking.date)} às {booking.time} · {booking.guests} pessoas
+                {formatDateBR(booking.date)} · {booking.time}
+                {booking.endTime ? ` – ${booking.endTime}` : ''} · {booking.guests} pessoas
               </Text>
             </View>
             <Button
@@ -116,10 +118,25 @@ export default function BookingTrackerScreen() {
               <StatusPill label={statusMeta.label} tone={statusMeta.tone} />
             </View>
             <Text style={[styles.smallTxt, { color: palette.textMuted }]}>{booking.address}</Text>
+            <Text style={[styles.smallTxt, { color: palette.textMuted }]}>
+              Preparo {booking.prepMinutes ?? 60} min · Deslocamento est. {booking.travelMinutes ?? 30} min
+            </Text>
             {booking.allergies.length > 0 ? (
-              <Text style={[styles.smallTxt, { color: palette.warning }]}>
+              <Text
+                style={[
+                  styles.smallTxt,
+                  {
+                    color:
+                      booking.dietaryConfirmationRequired && !booking.dietaryConfirmedByChef
+                        ? palette.warning
+                        : palette.success,
+                  },
+                ]}
+              >
                 Restrições alimentares: {booking.allergies.join(', ')}
-                {booking.dietaryConfirmationRequired ? ' · Confirmação pendente com o chef' : ''}
+                {booking.dietaryConfirmationRequired && !booking.dietaryConfirmedByChef
+                  ? ' · Aguardando confirmação do chef'
+                  : ' · Restrições verificadas'}
               </Text>
             ) : null}
 
@@ -174,6 +191,26 @@ export default function BookingTrackerScreen() {
           {/* Payment & Cancellation Controls */}
           {booking.status !== 'concluido' && booking.status !== 'cancelado' ? (
             <View style={{ gap: 10 }}>
+              {booking.dietaryConfirmationRequired && !booking.dietaryConfirmedByChef ? (
+                <>
+                  <ErrorBanner
+                    title="Confirmação alimentar pendente"
+                    message={`O profissional precisa confirmar que atende com segurança: ${booking.allergies.join(', ')} antes da liberação do pagamento simulado.`}
+                    tone="warning"
+                  />
+                  <Button
+                    label="Confirmar restrições pelo chef (Demo)"
+                    variant="outline"
+                    icon="shield-checkmark-outline"
+                    onPress={() => {
+                      const res = confirmDietaryRestrictions(booking.id);
+                      if (res.ok) setPaymentFeedback(null);
+                    }}
+                    fullWidth
+                  />
+                </>
+              ) : null}
+
               {booking.status === 'solicitado' || booking.status === 'proposta_recebida' ? (
                 <Button
                   label="Simular aceite do chef (Demo)"
@@ -187,9 +224,11 @@ export default function BookingTrackerScreen() {
                 <Button
                   label={`Confirmar pagamento simulado (${formatBRL(booking.totalPrice)})`}
                   icon="card-outline"
+                  disabled={!!(booking.dietaryConfirmationRequired && !booking.dietaryConfirmedByChef)}
                   onPress={() => {
                     const res = confirmSimulatedPayment(booking.id);
                     if (!res.ok) setPaymentFeedback(res.message);
+                    else setPaymentFeedback(null);
                   }}
                   fullWidth
                 />
@@ -209,7 +248,10 @@ export default function BookingTrackerScreen() {
           <View style={{ gap: 12 }}>
             <View style={styles.rowBetween}>
               <Text style={[styles.secTitle, { color: palette.text }]}>Acompanhamento</Text>
-              {booking.status !== 'concluido' && booking.status !== 'cancelado' && booking.status !== 'aceito' ? (
+              {booking.status === 'pago_simulado' ||
+              booking.status === 'preparo' ||
+              booking.status === 'a_caminho' ||
+              booking.status === 'em_andamento' ? (
                 <Button label="Avançar etapa" size="sm" variant="outline" onPress={advance} />
               ) : null}
             </View>

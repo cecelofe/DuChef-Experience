@@ -134,11 +134,18 @@ export interface Booking {
   selectedDishIds: string[];
   date: string;
   time: string;
+  endTime: string;
+  durationHours: number;
+  prepMinutes: number;
+  travelMinutes: number;
   guests: number;
   address: string;
   dietaryNotes: string;
   allergies: string[];
   dietaryConfirmationRequired?: boolean;
+  dietaryConfirmedByChef?: boolean;
+  dietaryConfirmedAt?: string;
+  proposalId?: string;
   ingredientProvider: IngredientProvider;
   addons: BookingAddon[];
   baseSubtotal: number;
@@ -174,14 +181,23 @@ export interface QuoteProposal {
   chefId: string;
   clientName: string;
   serviceType: string;
+  menuId?: string;
+  menuTitle?: string;
+  durationHours?: number;
   date: string;
   time: string;
   guests: number;
   address: string;
   dietaryNotes: string;
+  allergies: string[];
+  ingredientProvider: IngredientProvider;
+  addons: BookingAddon[];
   estimatedTotal: number;
+  estimatedTotalCents: number;
   chefNote: string;
   status: 'solicitado' | 'enviada' | 'aceita' | 'recusada';
+  acceptedBookingId?: string;
+  acceptedAt?: string;
   createdAt: string;
 }
 
@@ -321,7 +337,7 @@ export interface WalletTransaction {
   title: string;
   date: string;
   amount: number;
-  type: 'credito' | 'saque' | 'assinatura';
+  type: 'credito' | 'saque' | 'assinatura' | 'estorno';
   status: 'disponivel' | 'processando' | 'concluido';
 }
 
