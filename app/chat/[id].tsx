@@ -20,6 +20,7 @@ import {
 import { FOOD_PHOTOS } from '@/src/data/photos';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 const SAMPLE_PHOTOS = [
   { label: 'Tagliolini Trufado', url: FOOD_PHOTOS.trufflePasta },
@@ -103,6 +104,10 @@ export default function CleanChatScreen() {
 
   const handleSendMenu = () => {
     const menu = chef.menus[0];
+    if (!menu) {
+      showToast('Sem cardápio', 'Cadastre um cardápio antes de enviar no chat.', 'warning');
+      return;
+    }
     sendMessage(conv.id, {
       sender: senderRole,
       kind: 'menu',
@@ -117,15 +122,19 @@ export default function CleanChatScreen() {
 
   const handleSendProposal = () => {
     const menu = chef.menus[0];
+    if (!menu) {
+      showToast('Sem cardápio', 'Cadastre um cardápio antes de enviar proposta.', 'warning');
+      return;
+    }
     sendMessage(conv.id, {
       sender: senderRole,
       kind: 'proposal',
       text: 'Proposta comercial enviada:',
       proposalData: {
         title: menu.title,
-        date: '12/12/2026 · 20:00',
+        date: `${formatDateBR(getRelativeIsoDate(7))} · 20:00`,
         guests: 8,
-        totalPrice: menu.pricePerGuest * 8 + 160,
+        totalPrice: menu.pricePerGuest * 8 + 288,
         status: 'enviada',
       },
     });

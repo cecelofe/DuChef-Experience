@@ -9,15 +9,18 @@ import {
   CleanImage,
   Divider,
   EmptyState,
+  ErrorBanner,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META, canTransitionBookingStatus } from '@/src/services/bookingRules';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { BookingStatus } from '@/src/types/duchef';
 
 const TIMELINE: { status: BookingStatus; title: string; subtitle: string }[] = [
-  { status: 'solicitado', title: 'Solicitação enviada', subtitle: 'Aguardando confirmação do chef' },
-  { status: 'confirmado', title: 'Reserva confirmada', subtitle: 'Data garantida e cardápio alinhado' },
+  { status: 'solicitado', title: 'Solicitação enviada', subtitle: 'Aguardando aprovação do profissional' },
+  { status: 'aceito', title: 'Aceita pelo chef', subtitle: 'Data confirmada pelo profissional — libere o pagamento demo' },
+  { status: 'pago_simulado', title: 'Pagamento simulado', subtitle: 'Reserva garantida na demonstração' },
   { status: 'preparo', title: 'Preparo & ingredientes', subtitle: 'Seleção de insumos frescos' },
   { status: 'a_caminho', title: 'Chef a caminho', subtitle: 'Chegada prevista antes do evento' },
   { status: 'em_andamento', title: 'Atendimento em andamento', subtitle: 'Serviço na sua cozinha' },
@@ -33,6 +36,8 @@ export default function BookingTrackerScreen() {
     bookings,
     chefs,
     updateBookingStatus,
+    confirmSimulatedPayment,
+    cancelBooking,
     addReview,
     ensureConversationWithChef,
     userProfile,
@@ -42,6 +47,7 @@ export default function BookingTrackerScreen() {
   const [stars, setStars] = useState(5);
   const [selectedTags, setSelectedTags] = useState<string[]>(['Pontualidade', 'Sabor memorável']);
   const [comment, setComment] = useState('');
+  const [paymentFeedback, setPaymentFeedback] = useState<string | null>(null);
 
   if (!booking) {
     return (
@@ -58,7 +64,9 @@ export default function BookingTrackerScreen() {
   }
 
   const chef = chefs.find((c) => c.id === booking.chefId);
-  const currentIdx = TIMELINE.findIndex((t) => t.status === booking.status);
+  const statusMeta = BOOKING_STATUS_META[booking.status];
+  const effectiveStatus = booking.status === 'proposta_recebida' ? 'solicitado' : booking.status;
+  const currentIdx = TIMELINE.findIndex((t) => t.status === effectiveStatus);
 
   const advance = () => {
     if (currentIdx >= 0 && currentIdx < TIMELINE.length - 1) {
@@ -100,25 +108,108 @@ export default function BookingTrackerScreen() {
 
           <View style={[styles.box, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
             <View style={styles.chefRow}>
-              <CleanImage uri={chef?.avatar ?? ''} style={styles.avatar} />
+              <CleanImage uri={chef?.avatar ?? ''} style={styles.avatar} label={chef?.name} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.chefName, { color: palette.text }]}>{chef?.name}</Text>
+                <Text style={[styles.chefName, { color: palette.text }]}>{chef?.name ?? 'Chef demonstrativo'}</Text>
                 <Text style={[styles.sub, { color: palette.textSecondary }]}>{booking.menuTitle}</Text>
               </View>
-              <Text style={[styles.price, { color: palette.primary }]}>{formatBRL(booking.totalPrice)}</Text>
+              <StatusPill label={statusMeta.label} tone={statusMeta.tone} />
             </View>
             <Text style={[styles.smallTxt, { color: palette.textMuted }]}>{booking.address}</Text>
             {booking.allergies.length > 0 ? (
               <Text style={[styles.smallTxt, { color: palette.warning }]}>
                 Restrições alimentares: {booking.allergies.join(', ')}
+                {booking.dietaryConfirmationRequired ? ' · Confirmação pendente com o chef' : ''}
               </Text>
             ) : null}
+
+            <Divider />
+            <View style={{ gap: 4 }}>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Honorários ({booking.guests}x)</Text>
+                <Text style={[styles.smallTxt, { color: palette.text }]}>{formatBRL(booking.baseSubtotal)}</Text>
+              </View>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Ingredientes</Text>
+                <Text style={[styles.smallTxt, { color: palette.text }]}>{formatBRL(booking.ingredientsCost)}</Text>
+              </View>
+              <View style={styles.rowBetween}>
+                <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Deslocamento</Text>
+                <Text style={[styles.smallTxt, { color: palette.text }]}>{formatBRL(booking.travelFee)}</Text>
+              </View>
+              {booking.addonsTotal > 0 ? (
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Adicionais</Text>
+                  <Text style={[styles.smallTxt, { color: palette.text }]}>{formatBRL(booking.addonsTotal)}</Text>
+                </View>
+              ) : null}
+              <View style={styles.rowBetween}>
+                <Text style={[styles.smallTxt, { color: palette.textSecondary }]}>Taxa de serviço</Text>
+                <Text style={[styles.smallTxt, { color: palette.text }]}>{formatBRL(booking.platformFee)}</Text>
+              </View>
+              {booking.discountAmount > 0 ? (
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.smallTxt, { color: palette.success }]}>Desconto ({booking.couponCode})</Text>
+                  <Text style={[styles.smallTxt, { color: palette.success }]}>-{formatBRL(booking.discountAmount)}</Text>
+                </View>
+              ) : null}
+              <View style={styles.rowBetween}>
+                <Text style={[styles.chefName, { color: palette.text }]}>Total ({booking.paymentStatus === 'simulado_pago' ? 'Pago demo' : booking.paymentStatus === 'reembolsado_demo' ? 'Estornado demo' : 'Pendente'})</Text>
+                <Text style={[styles.price, { color: palette.primary }]}>{formatBRL(booking.totalPrice)}</Text>
+              </View>
+            </View>
           </View>
+
+          {booking.status === 'cancelado' ? (
+            <ErrorBanner
+              title="Reserva cancelada"
+              message={booking.cancelReason ?? 'Esta reserva foi cancelada.'}
+            />
+          ) : null}
+
+          {paymentFeedback ? (
+            <ErrorBanner title="Pagamento demonstrativo" message={paymentFeedback} tone="warning" />
+          ) : null}
+
+          {/* Payment & Cancellation Controls */}
+          {booking.status !== 'concluido' && booking.status !== 'cancelado' ? (
+            <View style={{ gap: 10 }}>
+              {booking.status === 'solicitado' || booking.status === 'proposta_recebida' ? (
+                <Button
+                  label="Simular aceite do chef (Demo)"
+                  variant="outline"
+                  onPress={() => updateBookingStatus(booking.id, 'aceito')}
+                  fullWidth
+                />
+              ) : null}
+
+              {booking.status === 'aceito' && booking.paymentStatus === 'pendente' ? (
+                <Button
+                  label={`Confirmar pagamento simulado (${formatBRL(booking.totalPrice)})`}
+                  icon="card-outline"
+                  onPress={() => {
+                    const res = confirmSimulatedPayment(booking.id);
+                    if (!res.ok) setPaymentFeedback(res.message);
+                  }}
+                  fullWidth
+                />
+              ) : null}
+
+              {canTransitionBookingStatus(booking.status, 'cancelado') ? (
+                <Button
+                  label="Cancelar reserva"
+                  variant="outline"
+                  onPress={() => cancelBooking(booking.id, 'Cancelado pelo cliente (Demo)')}
+                  fullWidth
+                />
+              ) : null}
+            </View>
+          ) : null}
 
           <View style={{ gap: 12 }}>
             <View style={styles.rowBetween}>
               <Text style={[styles.secTitle, { color: palette.text }]}>Acompanhamento</Text>
-              {booking.status !== 'concluido' && booking.status !== 'cancelado' ? (
+              {booking.status !== 'concluido' && booking.status !== 'cancelado' && booking.status !== 'aceito' ? (
                 <Button label="Avançar etapa" size="sm" variant="outline" onPress={advance} />
               ) : null}
             </View>

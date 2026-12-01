@@ -1,4 +1,5 @@
 import { Review } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 import { CHEFS } from './chefs';
 
 const AUTHOR_NAMES = [
@@ -33,15 +34,13 @@ const TAG_SETS = [
 // 52 realistic Portuguese reviews across the 30 chefs
 export const INITIAL_REVIEWS: Review[] = AUTHOR_NAMES.map((authorName, i) => {
   const chef = CHEFS[i % 27];
-  const day = String(1 + (i % 26)).padStart(2, '0');
-  const month = i % 2 === 0 ? '11' : '10';
   return {
     id: `rev-${String(i + 1).padStart(2, '0')}`,
     chefId: chef.id,
     authorName,
     authorCity: chef.city,
     rating: i % 7 === 0 ? 4.8 : 5,
-    date: `2026-${month}-${day}`,
+    date: getRelativeIsoDate(-(i * 3 + 2)),
     eventType: `${chef.menus[0].title} · ${4 + (i % 8)} pessoas`,
     comment: `${COMMENTS[i % COMMENTS.length]} (${chef.name} — ${chef.neighborhood}).`,
     tags: TAG_SETS[i % TAG_SETS.length],

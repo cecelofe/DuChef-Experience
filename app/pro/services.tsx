@@ -22,6 +22,7 @@ import { calculateChefMargin } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Dish } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 type ToolSheet =
   | null
@@ -367,7 +368,7 @@ export default function ProServicesScreen() {
                           chefId: chef.id,
                           clientName: propClient.trim() || 'Camila Duarte',
                           serviceType: chef.services[0] ?? 'Jantar personalizado',
-                          date: chef.availableDates[0] ?? '2026-12-12',
+                          date: chef.availableDates[0] ?? getRelativeIsoDate(5),
                           time: '20:00',
                           guests: Math.max(2, parseInt(propGuests, 10) || 6),
                           estimatedTotal: Math.max(250, parseFloat(propTotal) || 960),

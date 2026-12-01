@@ -239,14 +239,23 @@ export function CleanImage({
 }) {
   const { palette } = useDuChef();
   const [errored, setErrored] = useState(false);
+  const [lastUri, setLastUri] = useState(uri);
+  if (uri !== lastUri) {
+    setLastUri(uri);
+    setErrored(false);
+  }
 
   if (errored || !uri) {
     return (
       <View
+        testID="image-fallback"
+        accessibilityLabel={label ? `Imagem indisponível de ${label}` : 'Imagem indisponível'}
         style={[
           style as StyleProp<ViewStyle>,
           {
             backgroundColor: palette.surfaceSecondary,
+            borderWidth: 1,
+            borderColor: palette.border,
             alignItems: 'center',
             justifyContent: 'center',
             padding: 10,
@@ -277,8 +286,44 @@ export function CleanImage({
       source={{ uri }}
       style={[{ backgroundColor: palette.surfaceSecondary }, style]}
       resizeMode="cover"
+      accessibilityLabel={label}
       onError={() => setErrored(true)}
     />
+  );
+}
+
+export function ErrorBanner({
+  title,
+  message,
+  tone = 'error',
+}: {
+  title: string;
+  message?: string;
+  tone?: 'error' | 'warning';
+}) {
+  const { palette } = useDuChef();
+  const bg = tone === 'warning' ? palette.warningSoft : palette.dangerSoft;
+  const fg = tone === 'warning' ? palette.warning : palette.danger;
+  return (
+    <View
+      accessibilityRole="alert"
+      style={[
+        styles.errorBanner,
+        { backgroundColor: bg, borderColor: fg },
+      ]}
+    >
+      <Ionicons
+        name={tone === 'warning' ? 'alert-circle-outline' : 'close-circle-outline'}
+        size={20}
+        color={fg}
+      />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.errorBannerTitle, { color: fg }]}>{title}</Text>
+        {message ? (
+          <Text style={[styles.errorBannerMsg, { color: palette.text }]}>{message}</Text>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -498,5 +543,22 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.regular,
     fontSize: 13,
     marginTop: 2,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: 13,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  errorBannerTitle: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+  },
+  errorBannerMsg: {
+    fontFamily: Fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 19,
   },
 });

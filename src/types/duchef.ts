@@ -45,6 +45,8 @@ export interface Chef {
   availableToday: boolean;
   recommended: boolean;
   startingPrice: number;
+  maxGuests: number;
+  verifiedDietaryTags: string[];
   ingredientPolicy: string;
   categories: string[];
   specialties: string[];
@@ -101,12 +103,16 @@ export interface Review {
 
 export type BookingStatus =
   | 'solicitado'
-  | 'confirmado'
+  | 'proposta_recebida'
+  | 'aceito'
+  | 'pago_simulado'
   | 'preparo'
   | 'a_caminho'
   | 'em_andamento'
   | 'concluido'
   | 'cancelado';
+
+export type PaymentStatus = 'pendente' | 'simulado_pago' | 'reembolsado_demo';
 
 export type IngredientProvider = 'chef' | 'cliente' | 'conjunto';
 export type PaymentMethod = 'cartao_simulado' | 'pix_simulado' | 'apple_pay_simulado';
@@ -132,17 +138,32 @@ export interface Booking {
   address: string;
   dietaryNotes: string;
   allergies: string[];
+  dietaryConfirmationRequired?: boolean;
   ingredientProvider: IngredientProvider;
   addons: BookingAddon[];
   baseSubtotal: number;
   ingredientsCost: number;
+  travelFee: number;
   addonsTotal: number;
   platformFee: number;
+  platformCommission: number;
   discountAmount: number;
   couponCode?: string;
   totalPrice: number;
+  chefNetPayout: number;
+  baseSubtotalCents: number;
+  ingredientsCostCents: number;
+  travelFeeCents: number;
+  addonsTotalCents: number;
+  platformFeeCents: number;
+  platformCommissionCents: number;
+  discountAmountCents: number;
+  totalPriceCents: number;
+  chefNetPayoutCents: number;
   paymentMethod: PaymentMethod;
+  paymentStatus: PaymentStatus;
   status: BookingStatus;
+  cancelReason?: string;
   createdAt: string;
   reviewed?: boolean;
 }
@@ -326,6 +347,7 @@ export interface ProSettings {
 
 export interface PlatformSettings {
   commissionPercent: number;
+  clientServiceFeePercent: number;
   autoApproveDemo: boolean;
   maintenanceMode: boolean;
 }

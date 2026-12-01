@@ -22,6 +22,7 @@ import {
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Dish } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 export default function ChefProfileScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,7 +43,7 @@ export default function ChefProfileScreen() {
   } = useDuChef();
 
   const chef = chefs.find((c) => c.id === id);
-  const [selectedDate, setSelectedDate] = useState(chef?.availableDates[0] ?? '2026-12-05');
+  const [selectedDate, setSelectedDate] = useState(chef?.availableDates[0] ?? getRelativeIsoDate(3));
   const [quoteModal, setQuoteModal] = useState(false);
   const [quoteGuests, setQuoteGuests] = useState('8');
   const [quoteNotes, setQuoteNotes] = useState('');
@@ -354,7 +355,7 @@ export default function ChefProfileScreen() {
       >
         <View style={styles.stickyInner}>
           <Button
-            label="Solicitar orçamento"
+            label="Pedir orçamento"
             variant="outline"
             onPress={() => setQuoteModal(true)}
             style={{ flex: 1 }}
@@ -367,7 +368,7 @@ export default function ChefProfileScreen() {
                 params: { chefId: chef.id, date: selectedDate },
               })
             }
-            style={{ flex: 1.2 }}
+            style={{ flex: 1 }}
           />
         </View>
       </View>

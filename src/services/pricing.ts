@@ -1,67 +1,157 @@
 import { BookingAddon, Coupon, IngredientProvider } from '@/src/types/duchef';
 
+/** Convert a BRL decimal amount into integer centavos safely. */
+export function toCents(brl: number): number {
+  if (!Number.isFinite(brl)) return 0;
+  return Math.round(brl * 100);
+}
+
+/** Convert integer centavos into BRL decimal value rounded to 2 decimal places. */
+export function fromCents(cents: number): number {
+  if (!Number.isFinite(cents)) return 0;
+  return Math.round(cents) / 100;
+}
+
+/** Deterministic travel fee in integer centavos based on distance in km. */
+export function calculateTravelFeeCents(distanceKm = 0): number {
+  const safeDist = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0;
+  if (safeDist <= 2) return 0;
+  if (safeDist <= 5) return 2500;
+  if (safeDist <= 10) return 4500;
+  return 6500;
+}
+
 export interface PriceBreakdownInput {
   pricePerGuest: number;
   guests: number;
   ingredientProvider: IngredientProvider;
   addons: BookingAddon[];
+  distanceKm?: number;
+  travelFeeOverrideCents?: number;
   coupon?: Coupon | null;
+  /** Percentage of chef commission retained from chef gross subtotal (default 10%). */
   commissionPercent?: number;
+  /** Client service fee percentage charged at checkout (default 5%). */
+  clientServiceFeePercent?: number;
 }
 
 export interface PriceBreakdownResult {
+  // Exact integer cents
+  baseSubtotalCents: number;
+  ingredientsCostCents: number;
+  travelFeeCents: number;
+  addonsTotalCents: number;
+  subtotalBeforeFeeCents: number;
+  platformFeeCents: number;
+  platformCommissionCents: number;
+  discountAmountCents: number;
+  totalPriceCents: number;
+  chefNetPayoutCents: number;
+  pricePerGuestFinalCents: number;
+
+  // BRL projections derived exclusively from integer cents
   baseSubtotal: number;
   ingredientsCost: number;
+  travelFee: number;
   addonsTotal: number;
   subtotalBeforeFee: number;
   platformFee: number;
+  platformCommission: number;
   discountAmount: number;
   totalPrice: number;
+  chefNetPayout: number;
   pricePerGuestFinal: number;
 }
 
+/**
+ * Pure integer-cent pricing engine shared identically across Cliente, Chef Pro,
+ * Recomendador IA and Painel Administrativo.
+ */
 export function calculateBookingPrice(input: PriceBreakdownInput): PriceBreakdownResult {
-  const guests = Math.max(1, Math.round(input.guests));
-  const baseSubtotal = Math.round(input.pricePerGuest * guests);
+  const guests = Math.max(1, Math.round(Number.isFinite(input.guests) ? input.guests : 1));
+  const safePriceCents = Math.max(0, toCents(input.pricePerGuest));
+  const baseSubtotalCents = safePriceCents * guests;
 
-  const ingredientRatePerGuest =
-    input.ingredientProvider === 'chef' ? 36 : input.ingredientProvider === 'conjunto' ? 18 : 0;
-  const ingredientsCost = ingredientRatePerGuest * guests;
+  const ingredientRateCents =
+    input.ingredientProvider === 'chef' ? 3600 : input.ingredientProvider === 'conjunto' ? 1800 : 0;
+  const ingredientsCostCents = ingredientRateCents * guests;
 
-  const addonsTotal = input.addons.reduce((acc, item) => acc + item.price, 0);
-  const subtotalBeforeFee = baseSubtotal + ingredientsCost + addonsTotal;
+  const travelFeeCents =
+    typeof input.travelFeeOverrideCents === 'number' && Number.isFinite(input.travelFeeOverrideCents)
+      ? Math.max(0, Math.round(input.travelFeeOverrideCents))
+      : calculateTravelFeeCents(input.distanceKm ?? 0);
 
-  const feeRate = (input.commissionPercent ?? 8) / 100;
-  const platformFee = Math.round(subtotalBeforeFee * feeRate);
+  const addonsTotalCents = input.addons.reduce(
+    (acc, item) => acc + Math.max(0, toCents(item.price)),
+    0
+  );
 
-  let discountAmount = 0;
-  if (input.coupon && input.coupon.active && subtotalBeforeFee >= input.coupon.minOrder) {
+  const subtotalBeforeFeeCents =
+    baseSubtotalCents + ingredientsCostCents + travelFeeCents + addonsTotalCents;
+
+  const serviceFeeRate = Math.min(25, Math.max(0, input.clientServiceFeePercent ?? 5));
+  const platformFeeCents = Math.round((subtotalBeforeFeeCents * serviceFeeRate) / 100);
+
+  const commissionRate = Math.min(35, Math.max(0, input.commissionPercent ?? 10));
+  const platformCommissionCents = Math.round((subtotalBeforeFeeCents * commissionRate) / 100);
+  const chefNetPayoutCents = Math.max(0, subtotalBeforeFeeCents - platformCommissionCents);
+
+  let discountAmountCents = 0;
+  if (
+    input.coupon &&
+    input.coupon.active &&
+    input.coupon.value > 0 &&
+    subtotalBeforeFeeCents >= toCents(Math.max(0, input.coupon.minOrder))
+  ) {
     if (input.coupon.discountType === 'percent') {
-      discountAmount = Math.round((subtotalBeforeFee * input.coupon.value) / 100);
+      const pct = Math.min(100, Math.max(0, input.coupon.value));
+      discountAmountCents = Math.min(
+        subtotalBeforeFeeCents,
+        Math.round((subtotalBeforeFeeCents * pct) / 100)
+      );
     } else {
-      discountAmount = Math.min(subtotalBeforeFee, input.coupon.value);
+      discountAmountCents = Math.min(subtotalBeforeFeeCents, Math.max(0, toCents(input.coupon.value)));
     }
   }
 
-  const totalPrice = Math.max(0, subtotalBeforeFee + platformFee - discountAmount);
-  const pricePerGuestFinal = Math.round(totalPrice / guests);
+  const totalPriceCents = Math.max(
+    0,
+    subtotalBeforeFeeCents + platformFeeCents - discountAmountCents
+  );
+  const pricePerGuestFinalCents = Math.round(totalPriceCents / guests);
 
   return {
-    baseSubtotal,
-    ingredientsCost,
-    addonsTotal,
-    subtotalBeforeFee,
-    platformFee,
-    discountAmount,
-    totalPrice,
-    pricePerGuestFinal,
+    baseSubtotalCents,
+    ingredientsCostCents,
+    travelFeeCents,
+    addonsTotalCents,
+    subtotalBeforeFeeCents,
+    platformFeeCents,
+    platformCommissionCents,
+    discountAmountCents,
+    totalPriceCents,
+    chefNetPayoutCents,
+    pricePerGuestFinalCents,
+
+    baseSubtotal: fromCents(baseSubtotalCents),
+    ingredientsCost: fromCents(ingredientsCostCents),
+    travelFee: fromCents(travelFeeCents),
+    addonsTotal: fromCents(addonsTotalCents),
+    subtotalBeforeFee: fromCents(subtotalBeforeFeeCents),
+    platformFee: fromCents(platformFeeCents),
+    platformCommission: fromCents(platformCommissionCents),
+    discountAmount: fromCents(discountAmountCents),
+    totalPrice: fromCents(totalPriceCents),
+    chefNetPayout: fromCents(chefNetPayoutCents),
+    pricePerGuestFinal: fromCents(pricePerGuestFinalCents),
   };
 }
 
+/** Validate a coupon against subtotal in BRL using centavo comparison. */
 export function validateCoupon(
   codeRaw: string,
   coupons: Coupon[],
-  orderSubtotal: number
+  orderSubtotalBRL: number
 ): { valid: boolean; coupon?: Coupon; message: string } {
   const code = codeRaw.trim().toUpperCase();
   if (!code) {
@@ -69,12 +159,20 @@ export function validateCoupon(
   }
   const found = coupons.find((c) => c.code.toUpperCase() === code);
   if (!found) {
-    return { valid: false, message: `Cupom "${code}" não encontrado. Tente DUCHEF15, BEMVINDO ou VIP100.` };
+    return {
+      valid: false,
+      message: `Cupom "${code}" não encontrado. Tente DUCHEF15, BEMVINDO ou VIP100.`,
+    };
   }
   if (!found.active) {
     return { valid: false, message: `O cupom "${found.code}" está expirado ou inativo.` };
   }
-  if (orderSubtotal < found.minOrder) {
+  if (!Number.isFinite(found.value) || found.value <= 0) {
+    return { valid: false, message: `O cupom "${found.code}" possui valor inválido.` };
+  }
+  const subtotalCents = Math.max(0, toCents(orderSubtotalBRL));
+  const minOrderCents = Math.max(0, toCents(found.minOrder));
+  if (subtotalCents < minOrderCents) {
     return {
       valid: false,
       message: `Pedido mínimo de R$ ${found.minOrder} para usar ${found.code}.`,
@@ -91,6 +189,11 @@ export function validateCoupon(
 }
 
 export interface MarginCalculation {
+  grossRevenueCents: number;
+  ingredientsTotalCents: number;
+  platformFeeCents: number;
+  operationalCostsCents: number;
+  netProfitCents: number;
   grossRevenue: number;
   ingredientsTotal: number;
   platformFee: number;
@@ -100,6 +203,7 @@ export interface MarginCalculation {
   suggestedPricePerGuest: number;
 }
 
+/** Calculate chef margin in exact integer centavos. */
 export function calculateChefMargin(params: {
   guests: number;
   pricePerGuest: number;
@@ -107,22 +211,31 @@ export function calculateChefMargin(params: {
   commissionPercent: number;
   transportAndAuxCost: number;
 }): MarginCalculation {
-  const guests = Math.max(1, params.guests);
-  const grossRevenue = guests * params.pricePerGuest;
-  const ingredientsTotal = guests * params.ingredientCostPerGuest;
-  const platformFee = Math.round((grossRevenue * params.commissionPercent) / 100);
-  const operationalCosts = params.transportAndAuxCost;
-  const netProfit = grossRevenue - ingredientsTotal - platformFee - operationalCosts;
-  const marginPercent = grossRevenue > 0 ? Math.round((netProfit / grossRevenue) * 100) : 0;
-  const targetNet = ingredientsTotal + operationalCosts;
-  const suggestedPricePerGuest = Math.ceil((targetNet * 2.15) / guests / 5) * 5;
+  const guests = Math.max(1, Math.round(params.guests));
+  const grossRevenueCents = guests * Math.max(0, toCents(params.pricePerGuest));
+  const ingredientsTotalCents = guests * Math.max(0, toCents(params.ingredientCostPerGuest));
+  const commissionRate = Math.min(35, Math.max(0, params.commissionPercent));
+  const platformFeeCents = Math.round((grossRevenueCents * commissionRate) / 100);
+  const operationalCostsCents = Math.max(0, toCents(params.transportAndAuxCost));
+  const netProfitCents =
+    grossRevenueCents - ingredientsTotalCents - platformFeeCents - operationalCostsCents;
+  const marginPercent =
+    grossRevenueCents > 0 ? Math.round((netProfitCents / grossRevenueCents) * 100) : 0;
+  const targetNetCents = ingredientsTotalCents + operationalCostsCents;
+  const suggestedBRL = fromCents((targetNetCents * 2.15) / guests);
+  const suggestedPricePerGuest = Math.max(50, Math.ceil(suggestedBRL / 5) * 5);
 
   return {
-    grossRevenue,
-    ingredientsTotal,
-    platformFee,
-    operationalCosts,
-    netProfit,
+    grossRevenueCents,
+    ingredientsTotalCents,
+    platformFeeCents,
+    operationalCostsCents,
+    netProfitCents,
+    grossRevenue: fromCents(grossRevenueCents),
+    ingredientsTotal: fromCents(ingredientsTotalCents),
+    platformFee: fromCents(platformFeeCents),
+    operationalCosts: fromCents(operationalCostsCents),
+    netProfit: fromCents(netProfitCents),
     marginPercent,
     suggestedPricePerGuest,
   };

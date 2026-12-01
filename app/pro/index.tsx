@@ -10,6 +10,8 @@ import {
   SectionTitle,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { fromCents } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
@@ -23,6 +25,7 @@ export default function ProTodayScreen() {
     proposals,
     proSettings,
     updateBookingStatus,
+    cancelBooking,
     updateProposalStatus,
   } = useDuChef();
 
@@ -34,7 +37,12 @@ export default function ProTodayScreen() {
   );
 
   const nextBooking = myBookings.find(
-    (b) => b.status === 'confirmado' || b.status === 'preparo' || b.status === 'a_caminho'
+    (b) =>
+      b.status === 'aceito' ||
+      b.status === 'pago_simulado' ||
+      b.status === 'preparo' ||
+      b.status === 'a_caminho' ||
+      b.status === 'em_andamento'
   );
   const newRequests = myBookings.filter((b) => b.status === 'solicitado');
   const todayAgenda = myBookings.filter(
@@ -45,9 +53,10 @@ export default function ProTodayScreen() {
   );
   const openShopping = proSettings.shoppingList.filter((i) => !i.checked).length;
 
-  const monthlyEarnings = myBookings
+  const monthlyEarningsCents = myBookings
     .filter((b) => b.status !== 'cancelado')
-    .reduce((acc, b) => acc + b.baseSubtotal, 0) + 12400;
+    .reduce((acc, b) => acc + b.chefNetPayoutCents, 0);
+  const monthlyEarnings = fromCents(monthlyEarningsCents);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
@@ -94,7 +103,7 @@ export default function ProTodayScreen() {
               {formatBRL(monthlyEarnings)}
             </Text>
             <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
-              Saldo disponível para saque: {formatBRL(proSettings.walletBalance)}
+              Disponível: {formatBRL(proSettings.walletBalance)} · A liberar: {formatBRL(proSettings.pendingBalance)}
             </Text>
           </Pressable>
 
@@ -168,14 +177,14 @@ export default function ProTodayScreen() {
                     <Button
                       label="Aceitar"
                       size="sm"
-                      onPress={() => updateBookingStatus(bk.id, 'confirmado')}
+                      onPress={() => updateBookingStatus(bk.id, 'aceito')}
                       style={{ flex: 1 }}
                     />
                     <Button
                       label="Recusar"
                       variant="outline"
                       size="sm"
-                      onPress={() => updateBookingStatus(bk.id, 'cancelado')}
+                      onPress={() => cancelBooking(bk.id, 'Recusado pelo chef (Demo)')}
                       style={{ flex: 1 }}
                     />
                   </View>
@@ -202,7 +211,10 @@ export default function ProTodayScreen() {
                     {bk.menuTitle} ({bk.guests} pessoas)
                   </Text>
                 </View>
-                <StatusPill label={bk.status} tone="neutral" />
+                <StatusPill
+                  label={BOOKING_STATUS_META[bk.status]?.label ?? bk.status}
+                  tone={BOOKING_STATUS_META[bk.status]?.tone ?? 'neutral'}
+                />
               </View>
             ))}
           </View>

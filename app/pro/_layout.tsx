@@ -6,7 +6,13 @@ import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts } from '@/src/theme/tokens';
 
 export default function ProTabsLayout() {
-  const { palette } = useDuChef();
+  const { palette, bookings, conversations, proSettings } = useDuChef();
+  const pendingRequests = bookings.filter(
+    (b) => b.chefId === proSettings.activeChefId && b.status === 'solicitado'
+  ).length;
+  const unreadMessages = conversations
+    .filter((c) => c.chefId === proSettings.activeChefId)
+    .reduce((acc, c) => acc + c.unreadCount, 0);
 
   return (
     <Tabs
@@ -32,6 +38,13 @@ export default function ProTabsLayout() {
         name="index"
         options={{
           title: 'Hoje',
+          tabBarBadge: pendingRequests > 0 ? pendingRequests : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: palette.primary,
+            color: palette.primaryText,
+            fontFamily: Fonts.bold,
+            fontSize: 11,
+          },
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'today' : 'today-outline'} size={21} color={String(color)} />
           ),
@@ -59,6 +72,13 @@ export default function ProTabsLayout() {
         name="messages"
         options={{
           title: 'Mensagens',
+          tabBarBadge: unreadMessages > 0 ? unreadMessages : undefined,
+          tabBarBadgeStyle: {
+            backgroundColor: palette.primary,
+            color: palette.primaryText,
+            fontFamily: Fonts.bold,
+            fontSize: 11,
+          },
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'chatbubble' : 'chatbubble-outline'} size={21} color={String(color)} />
           ),

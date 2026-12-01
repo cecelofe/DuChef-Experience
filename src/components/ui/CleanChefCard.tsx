@@ -94,8 +94,9 @@ export function CleanChefCard({
               {chef.distanceKm} km · {chef.neighborhood}
             </Text>
             <Text style={[styles.price, { color: palette.text }]}>
+              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>A partir de </Text>
               {formatBRL(chef.startingPrice)}
-              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>/pessoa</Text>
+              <Text style={[styles.priceUnit, { color: palette.textMuted }]}>/p</Text>
             </Text>
           </View>
         </View>

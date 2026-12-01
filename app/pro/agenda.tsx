@@ -10,14 +10,10 @@ import {
   SectionTitle,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
-
-const DEC_DATES = [
-  '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08',
-  '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14',
-  '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21',
-];
+import { formatMonthShortBR, getUpcomingCalendarDates } from '@/src/utils/dates';
 
 export default function ProAgendaScreen() {
   const router = useRouter();
@@ -29,15 +25,21 @@ export default function ProAgendaScreen() {
     proSettings,
     toggleChefDateAvailability,
     updateBookingStatus,
+    cancelBooking,
     conversations,
   } = useDuChef();
 
   const chef = chefs.find((c) => c.id === proSettings.activeChefId) ?? chefs[0];
   const [filter, setFilter] = useState<'proximas' | 'clientes'>('proximas');
+  const calendarDates = useMemo(() => getUpcomingCalendarDates(16), []);
 
   const myBookings = useMemo(
     () => bookings.filter((b) => b.chefId === chef.id),
     [bookings, chef.id]
+  );
+  const bookedDateSet = useMemo(
+    () => new Set(myBookings.filter((b) => b.status !== 'cancelado').map((b) => b.date)),
+    [myBookings]
   );
   const upcoming = myBookings.filter((b) => b.status !== 'concluido' && b.status !== 'cancelado');
   const history = myBookings.filter((b) => b.status === 'concluido' || b.status === 'cancelado');
@@ -71,8 +73,9 @@ export default function ProAgendaScreen() {
               subtitle="Toque para abrir ou bloquear na vitrine"
             />
             <View style={styles.calGrid}>
-              {DEC_DATES.map((iso) => {
+              {calendarDates.map((iso) => {
                 const open = chef.availableDates.includes(iso);
+                const booked = bookedDateSet.has(iso);
                 return (
                   <Pressable
                     key={iso}
@@ -80,17 +83,35 @@ export default function ProAgendaScreen() {
                     style={[
                       styles.calCell,
                       {
-                        backgroundColor: open ? palette.primarySoft : palette.surfaceSecondary,
-                        borderColor: open ? palette.primary : palette.border,
+                        backgroundColor: booked
+                          ? palette.infoSoft
+                          : open
+                            ? palette.primarySoft
+                            : palette.surfaceSecondary,
+                        borderColor: booked
+                          ? palette.info
+                          : open
+                            ? palette.primary
+                            : palette.border,
                       },
                     ]}
                   >
-                    <Text style={[styles.calLabel, { color: open ? palette.primary : palette.textMuted }]}>
-                      Dez
+                    <Text
+                      style={[
+                        styles.calLabel,
+                        { color: booked ? palette.info : open ? palette.primary : palette.textMuted },
+                      ]}
+                    >
+                      {formatMonthShortBR(iso)}
                     </Text>
                     <Text style={[styles.calDay, { color: palette.text }]}>{iso.slice(8, 10)}</Text>
-                    <Text style={[styles.calLabel, { color: open ? palette.primary : palette.textMuted }]}>
-                      {open ? 'Livre' : 'Bloq.'}
+                    <Text
+                      style={[
+                        styles.calLabel,
+                        { color: booked ? palette.info : open ? palette.primary : palette.textMuted },
+                      ]}
+                    >
+                      {booked ? 'Reserva' : open ? 'Livre' : 'Bloq.'}
                     </Text>
                   </Pressable>
                 );
@@ -151,16 +172,26 @@ export default function ProAgendaScreen() {
                 >
                   <View style={styles.rowBetween}>
                     <Text style={[styles.code, { color: palette.textMuted }]}>{bk.code}</Text>
-                    <StatusPill label={bk.status} tone="primary" />
+                    <StatusPill
+                      label={BOOKING_STATUS_META[bk.status]?.label ?? bk.status}
+                      tone={BOOKING_STATUS_META[bk.status]?.tone ?? 'primary'}
+                    />
                   </View>
                   <Text style={[styles.cardTitle, { color: palette.text }]}>
                     {bk.clientName} · {bk.menuTitle}
                   </Text>
                   <Text style={[styles.sub, { color: palette.textSecondary }]}>
-                    {formatDateBR(bk.date)} às {bk.time} · {bk.guests} pessoas · {formatBRL(bk.totalPrice)}
+                    {formatDateBR(bk.date)} às {bk.time} · {bk.guests} pessoas · Líquido {formatBRL(bk.chefNetPayout)}
                   </Text>
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 }}>
-                    {bk.status === 'confirmado' ? (
+                    {bk.status === 'solicitado' ? (
+                      <Button
+                        label="Aceitar"
+                        size="sm"
+                        onPress={() => updateBookingStatus(bk.id, 'aceito')}
+                      />
+                    ) : null}
+                    {bk.status === 'aceito' || bk.status === 'pago_simulado' ? (
                       <Button
                         label="Iniciar preparo"
                         size="sm"
@@ -169,9 +200,31 @@ export default function ProAgendaScreen() {
                     ) : null}
                     {bk.status === 'preparo' ? (
                       <Button
+                        label="Sair p/ local"
+                        size="sm"
+                        onPress={() => updateBookingStatus(bk.id, 'a_caminho')}
+                      />
+                    ) : null}
+                    {bk.status === 'a_caminho' ? (
+                      <Button
+                        label="Iniciar serviço"
+                        size="sm"
+                        onPress={() => updateBookingStatus(bk.id, 'em_andamento')}
+                      />
+                    ) : null}
+                    {bk.status === 'em_andamento' ? (
+                      <Button
                         label="Concluir"
                         size="sm"
                         onPress={() => updateBookingStatus(bk.id, 'concluido')}
+                      />
+                    ) : null}
+                    {bk.status !== 'concluido' && bk.status !== 'cancelado' && bk.status !== 'em_andamento' ? (
+                      <Button
+                        label="Cancelar"
+                        variant="outline"
+                        size="sm"
+                        onPress={() => cancelBooking(bk.id, 'Cancelado pelo chef (Demo)')}
                       />
                     ) : null}
                     {conv ? (

@@ -39,8 +39,8 @@ export const lightPalette: ThemePalette = {
   overlay: 'rgba(17, 24, 22, 0.45)',
 
   text: '#111816',
-  textSecondary: '#4B5551',
-  textMuted: '#6B7571',
+  textSecondary: '#44504B',
+  textMuted: '#56615C',
   textInverse: '#FFFFFF',
 
   primary: '#166534',
@@ -68,8 +68,8 @@ export const darkPalette: ThemePalette = {
   overlay: 'rgba(0, 0, 0, 0.65)',
 
   text: '#F8FAF9',
-  textSecondary: '#B4BFBA',
-  textMuted: '#88948F',
+  textSecondary: '#C2CCC7',
+  textMuted: '#9AA7A1',
   textInverse: '#0F1211',
 
   primary: '#22C55E',
@@ -130,11 +130,20 @@ export const Shadows = {
 };
 
 export function formatBRL(value: number): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  const cents = Math.round(safe * 100);
+  const hasCents = Math.abs(cents % 100) !== 0;
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
     currency: 'BRL',
-    maximumFractionDigits: value % 1 === 0 ? 0 : 2,
-  }).format(value);
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: hasCents ? 2 : 0,
+  }).format(cents / 100);
+}
+
+export function formatCentsBRL(cents: number): string {
+  const safeCents = Number.isFinite(cents) ? Math.round(cents) : 0;
+  return formatBRL(safeCents / 100);
 }
 
 export function formatDateBR(isoDate: string): string {

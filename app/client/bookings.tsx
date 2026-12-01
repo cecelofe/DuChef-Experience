@@ -8,18 +8,11 @@ import {
   EmptyState,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
-const STATUS_MAP: Record<string, { label: string; tone: 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'neutral' }> = {
-  solicitado: { label: 'Solicitado', tone: 'warning' },
-  confirmado: { label: 'Confirmado', tone: 'info' },
-  preparo: { label: 'Em preparo', tone: 'info' },
-  a_caminho: { label: 'A caminho', tone: 'primary' },
-  em_andamento: { label: 'Em andamento', tone: 'primary' },
-  concluido: { label: 'Concluído', tone: 'success' },
-  cancelado: { label: 'Cancelado', tone: 'danger' },
-};
+const STATUS_MAP = BOOKING_STATUS_META;
 
 export default function ClientBookingsScreen() {
   const router = useRouter();
@@ -31,7 +24,7 @@ export default function ClientBookingsScreen() {
     proposals,
     chefs,
     ensureConversationWithChef,
-    updateProposalStatus,
+    acceptProposal,
   } = useDuChef();
 
   const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'concluidas'>('ativas');
@@ -199,18 +192,13 @@ export default function ClientBookingsScreen() {
                           />
                           {prop.status === 'enviada' ? (
                             <Button
-                              label="Aceitar e reservar"
+                              label="Aceitar proposta"
                               size="sm"
                               onPress={() => {
-                                updateProposalStatus(prop.id, 'aceita');
-                                router.push({
-                                  pathname: '/booking/new',
-                                  params: {
-                                    chefId: prop.chefId,
-                                    date: prop.date,
-                                    guests: String(prop.guests),
-                                  },
-                                });
+                                const res = acceptProposal(prop.id);
+                                if (res.ok && res.booking) {
+                                  router.push(`/booking/${res.booking.id}`);
+                                }
                               }}
                             />
                           ) : null}

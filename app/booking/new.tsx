@@ -15,13 +15,17 @@ import {
   Chip,
   CleanImage,
   Divider,
+  EmptyState,
+  ErrorBanner,
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
 import { ALLERGY_OPTIONS, BOOKING_ADDONS } from '@/src/data/seed';
+import { hasScheduleConflict } from '@/src/services/bookingRules';
 import { calculateBookingPrice, validateCoupon } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Booking, BookingAddon, Coupon, IngredientProvider, PaymentMethod } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 const STEPS = [
   '1. Sua experiência',
@@ -37,6 +41,7 @@ export default function BookingFourStepWizard() {
     chefId?: string;
     menuId?: string;
     date?: string;
+    time?: string;
     guests?: string;
     service?: string;
   }>();
@@ -46,6 +51,7 @@ export default function BookingFourStepWizard() {
     palette,
     chefs,
     dishes,
+    bookings,
     coupons,
     userProfile,
     platformSettings,
@@ -55,38 +61,46 @@ export default function BookingFourStepWizard() {
   } = useDuChef();
 
   const approvedChefs = useMemo(
-    () => chefs.filter((c) => c.approvalStatus === 'approved'),
+    () => chefs.filter((c) => c.approvalStatus === 'approved' && c.menus.length > 0),
     [chefs]
   );
 
   const [step, setStep] = useState(0);
-  const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? 'chef-1');
+  const [chefId, setChefId] = useState(params.chefId ?? approvedChefs[0]?.id ?? '');
   const chef = approvedChefs.find((c) => c.id === chefId) ?? approvedChefs[0];
 
   // Etapa 1 — Sua experiência
-  const [serviceType, setServiceType] = useState(params.service ?? chef.services[0]);
-  const [date, setDate] = useState(params.date ?? chef.availableDates[0] ?? '2026-12-05');
-  const [time, setTime] = useState('20:00');
+  const [serviceType, setServiceType] = useState(
+    params.service ?? chef?.services[0] ?? 'Chef em casa'
+  );
+  const [date, setDate] = useState(
+    params.date ?? chef?.availableDates[0] ?? getRelativeIsoDate(3)
+  );
+  const [time, setTime] = useState(params.time ?? '20:00');
   const [guests, setGuests] = useState(Math.max(2, parseInt(params.guests ?? '6', 10) || 6));
   const [address, setAddress] = useState(userProfile.address);
 
   // Etapa 2 — Cardápio
-  const [menuId, setMenuId] = useState(params.menuId ?? chef.menus[0].id);
-  const selectedMenu = chef.menus.find((m) => m.id === menuId) ?? chef.menus[0];
-  const chefDishes = useMemo(() => dishes.filter((d) => d.chefId === chef.id), [dishes, chef.id]);
+  const [menuId, setMenuId] = useState(params.menuId ?? chef?.menus[0]?.id ?? '');
+  const selectedMenu = chef?.menus.find((m) => m.id === menuId) ?? chef?.menus[0];
+  const chefDishes = useMemo(
+    () => (chef ? dishes.filter((d) => d.chefId === chef.id) : []),
+    [dishes, chef]
+  );
   const [selectedDishIds, setSelectedDishIds] = useState<string[]>(() =>
     chefDishes.map((d) => d.id)
   );
 
   const handleSelectChef = (nextId: string) => {
-    if (nextId === chef.id) return;
+    if (!chef || nextId === chef.id) return;
     const nextChef = approvedChefs.find((c) => c.id === nextId);
     if (!nextChef) return;
     setChefId(nextId);
     setServiceType(nextChef.services[0] ?? 'Chef em casa');
-    setDate(nextChef.availableDates[0] ?? '2026-12-05');
+    setDate(nextChef.availableDates[0] ?? getRelativeIsoDate(3));
     setMenuId(nextChef.menus[0]?.id ?? '');
     setSelectedDishIds(dishes.filter((d) => d.chefId === nextId).map((d) => d.id));
+    setBookingError(null);
   };
   const [allergies, setAllergies] = useState<string[]>([]);
   const [dietaryNotes, setDietaryNotes] = useState('');
@@ -101,6 +115,7 @@ export default function BookingFourStepWizard() {
   // Etapa 4 — Confirmação
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cartao_simulado');
   const [confirmedBooking, setConfirmedBooking] = useState<Booking | null>(null);
+  const [bookingError, setBookingError] = useState<string | null>(null);
 
   const selectedAddons: BookingAddon[] = useMemo(
     () =>
@@ -115,14 +130,44 @@ export default function BookingFourStepWizard() {
   const pricing = useMemo(
     () =>
       calculateBookingPrice({
-        pricePerGuest: selectedMenu.pricePerGuest,
+        pricePerGuest: selectedMenu?.pricePerGuest ?? 0,
         guests,
         ingredientProvider,
         addons: selectedAddons,
+        distanceKm: chef?.distanceKm ?? 0,
         coupon: appliedCoupon,
         commissionPercent: platformSettings.commissionPercent,
+        clientServiceFeePercent: platformSettings.clientServiceFeePercent,
       }),
-    [selectedMenu, guests, ingredientProvider, selectedAddons, appliedCoupon, platformSettings.commissionPercent]
+    [
+      selectedMenu,
+      guests,
+      ingredientProvider,
+      selectedAddons,
+      chef?.distanceKm,
+      appliedCoupon,
+      platformSettings.commissionPercent,
+      platformSettings.clientServiceFeePercent,
+    ]
+  );
+
+  if (!chef || !selectedMenu) {
+    return (
+      <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
+        <EmptyState
+          icon="restaurant-outline"
+          title="Nenhum profissional ou cardápio disponível"
+          description="Volte para Explorar para selecionar um chef com cardápios ativos."
+          actionLabel="Explorar chefs"
+          onAction={() => router.replace('/client/explore')}
+        />
+      </View>
+    );
+  }
+
+  const slotConflict = hasScheduleConflict(chef.id, date, time, bookings);
+  const unverifiedAllergies = allergies.filter(
+    (tag) => !chef.verifiedDietaryTags.includes(tag) && !selectedMenu.dietaryTags.includes(tag)
   );
 
   const toggleDish = (id: string) => {
@@ -157,17 +202,12 @@ export default function BookingFourStepWizard() {
   };
 
   const handleConfirmBooking = () => {
-    if (!address.trim()) {
-      showToast('Informe o endereço', 'O endereço é obrigatório para o atendimento.', 'error');
-      setStep(0);
-      return;
-    }
-    const created = createBooking({
+    setBookingError(null);
+    const res = createBooking({
       chefId: chef.id,
       clientName: userProfile.name,
       serviceType,
       menuId: selectedMenu.id,
-      menuTitle: selectedMenu.title,
       selectedDishIds,
       date,
       time,
@@ -177,16 +217,17 @@ export default function BookingFourStepWizard() {
       allergies,
       ingredientProvider,
       addons: selectedAddons,
-      baseSubtotal: pricing.baseSubtotal,
-      ingredientsCost: pricing.ingredientsCost,
-      addonsTotal: pricing.addonsTotal,
-      platformFee: pricing.platformFee,
-      discountAmount: pricing.discountAmount,
       couponCode: appliedCoupon?.code,
-      totalPrice: pricing.totalPrice,
       paymentMethod,
     });
-    setConfirmedBooking(created);
+    if (!res.ok) {
+      setBookingError(res.error);
+      if (res.error.includes('endereço') || res.error.includes('data') || res.error.includes('horário') || res.error.includes('agenda')) {
+        setStep(0);
+      }
+      return;
+    }
+    setConfirmedBooking(res.booking);
   };
 
   return (
@@ -216,7 +257,7 @@ export default function BookingFourStepWizard() {
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text style={[styles.headerTitle, { color: palette.text }]}>
-                {confirmedBooking ? 'Reserva confirmada' : STEPS[step]}
+                {confirmedBooking ? 'Solicitação enviada' : STEPS[step]}
               </Text>
               <Text style={[styles.headerSub, { color: palette.textSecondary }]}>
                 {chef.name}
@@ -243,6 +284,20 @@ export default function BookingFourStepWizard() {
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={styles.container}>
+          {bookingError ? (
+            <View style={{ marginBottom: 14 }}>
+              <ErrorBanner title="Verifique os dados da reserva" message={bookingError} />
+            </View>
+          ) : null}
+          {slotConflict && !confirmedBooking ? (
+            <View style={{ marginBottom: 14 }}>
+              <ErrorBanner
+                title="Horário indisponível"
+                message={`${chef.name} já possui outro atendimento em ${formatDateBR(date)} às ${time}. Escolha outro horário ou data.`}
+                tone="warning"
+              />
+            </View>
+          ) : null}
           {/* ETAPA 1 — SUA EXPERIÊNCIA */}
           {step === 0 ? (
             <View style={styles.gap20}>
@@ -520,6 +575,7 @@ export default function BookingFourStepWizard() {
                 {allergies.length > 0 ? (
                   <Text style={[styles.optDesc, { color: palette.warning }]}>
                     Restrições informadas: {allergies.join(', ')}
+                    {unverifiedAllergies.length > 0 ? ' (sujeito à confirmação do chef)' : ' (compatível)'}
                   </Text>
                 ) : null}
               </View>
@@ -596,6 +652,12 @@ export default function BookingFourStepWizard() {
                   </Text>
                   <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.ingredientsCost)}</Text>
                 </View>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                    Deslocamento ({chef.distanceKm} km)
+                  </Text>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.travelFee)}</Text>
+                </View>
                 {pricing.addonsTotal > 0 ? (
                   <View style={styles.rowBetween}>
                     <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Extras</Text>
@@ -604,7 +666,7 @@ export default function BookingFourStepWizard() {
                 ) : null}
                 <View style={styles.rowBetween}>
                   <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
-                    Taxa de serviço ({platformSettings.commissionPercent}%)
+                    Taxa de serviço ({platformSettings.clientServiceFeePercent}%)
                   </Text>
                   <Text style={[styles.optTitle, { color: palette.text }]}>{formatBRL(pricing.platformFee)}</Text>
                 </View>
@@ -632,7 +694,7 @@ export default function BookingFourStepWizard() {
               <View style={[styles.demoAlert, { backgroundColor: palette.primarySoft, borderColor: palette.primary }]}>
                 <Ionicons name="shield-checkmark-outline" size={20} color={palette.primary} />
                 <Text style={[styles.optDesc, { color: palette.primary, flex: 1 }]}>
-                  Modo demonstrativo: nenhuma cobrança real será realizada.
+                  Modo demonstrativo: nenhuma cobrança real será feita. Após o chef aceitar sua solicitação, você poderá confirmar o pagamento simulado em Reservas.
                 </Text>
               </View>
 
@@ -682,19 +744,20 @@ export default function BookingFourStepWizard() {
 
           {confirmedBooking ? (
             <View style={[styles.confirmedBox, { backgroundColor: palette.surfaceSecondary, borderColor: palette.primary }]}>
-              <View style={[styles.confirmCircle, { backgroundColor: palette.primary }]}>
-                <Ionicons name="checkmark" size={32} color={palette.primaryText} />
+              <View style={[styles.confirmCircle, { backgroundColor: palette.primarySoft }]}>
+                <Ionicons name="time-outline" size={32} color={palette.primary} />
               </View>
+              <StatusPill label="Aguardando aprovação do chef" tone="warning" />
               <Text style={[styles.confirmTitle, { color: palette.text }]}>
-                Reserva {confirmedBooking.code} confirmada!
+                Solicitação {confirmedBooking.code} enviada!
               </Text>
               <Text style={[styles.optDesc, { color: palette.textSecondary, textAlign: 'center' }]}>
-                {chef.name} já recebeu os detalhes para {formatDateBR(confirmedBooking.date)} às{' '}
-                {confirmedBooking.time} ({confirmedBooking.guests} pessoas).
+                {chef.name} recebeu seu pedido para {formatDateBR(confirmedBooking.date)} às{' '}
+                {confirmedBooking.time} ({confirmedBooking.guests} pessoas). Assim que o chef aceitar, você poderá liberar o pagamento simulado sem cobrança real.
               </Text>
               <View style={{ width: '100%', gap: 10, marginTop: 8 }}>
                 <Button
-                  label="Acompanhar serviço"
+                  label="Acompanhar solicitação"
                   onPress={() => router.replace(`/booking/${confirmedBooking.id}`)}
                   fullWidth
                 />
@@ -733,7 +796,7 @@ export default function BookingFourStepWizard() {
             {step < 3 ? (
               <Button label="Continuar" iconRight="arrow-forward" onPress={() => setStep((s) => s + 1)} />
             ) : (
-              <Button label="Confirmar contratação" icon="checkmark" onPress={handleConfirmBooking} />
+              <Button label="Enviar solicitação" icon="send-outline" onPress={handleConfirmBooking} />
             )}
           </View>
         </View>

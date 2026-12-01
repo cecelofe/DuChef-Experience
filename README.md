@@ -1,7 +1,13 @@
 # DuChef V2 — Clean Experience
 
 > **Seu chef, do seu jeito.**  
-> Versão 2 do aplicativo DuChef (React Native, Expo, TypeScript, Expo Router) redesenhada do zero com foco em clareza, simplicidade visual e experiência comercial moderna.
+> Aplicativo DuChef (React Native, Expo, TypeScript, Expo Router) — branch `main` atualizada com a **V2 (Clean Experience)** (`27bb009`), V1 preservada na tag `backup/v1-2026-12-01` (`3ea593d`) e V2 preservada na tag `backup/v2-2026-12-01`.
+
+### Branches e Tags do Repositório
+- `main`: Versão V2 Clean Experience publicada via Pull Request #1 (`27bb009`).
+- `backup/v1-2026-12-01`: Snapshot histórico imutável da V1 (`3ea593d`).
+- `backup/v2-2026-12-01`: Snapshot histórico imutável da V2 antes dos aprimoramentos da V2.1 (`27bb009`).
+- `feature/duchef-v2-1-quality-experience`: Evolução **V2.1 | UX, Quality & Trust** (auditoria, finanças em centavos, fluxo rigoroso de reservas e testes automatizados).
 
 ---
 
