@@ -1,7 +1,8 @@
 import { Category } from '@/src/types/duchef';
+import { GENERATED_CATEGORIES } from './generated';
 import { FOOD_PHOTOS } from './photos';
 
-export const CATEGORIES: Category[] = [
+const BASE_CATEGORIES: Category[] = [
   // 7 Categorias principais da Home
   {
     id: 'chef-em-casa',
@@ -155,3 +156,6 @@ export const CATEGORIES: Category[] = [
     active: true,
   },
 ];
+
+/** 35 categorias demonstrativas (7 principais + 28 subcategorias). */
+export const CATEGORIES: Category[] = [...BASE_CATEGORIES, ...GENERATED_CATEGORIES];

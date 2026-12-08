@@ -1,5 +1,6 @@
 import { Dish } from '@/src/types/duchef';
 import { CHEFS } from './chefs';
+import { EXTRA_DISHES } from './generated';
 import { FOOD_PHOTOS } from './photos';
 
 const PHOTO_BY_CAT: Record<string, string[]> = {
@@ -20,8 +21,8 @@ const PHOTO_BY_CAT: Record<string, string[]> = {
   'cozinha-afetiva': [FOOD_PHOTOS.kitchenCooking, FOOD_PHOTOS.brazilianFeijoada, FOOD_PHOTOS.brunchTable],
 };
 
-// 60+ realistic dishes linked to the 30 chefs & 15 categories
-export const DISHES: Dish[] = CHEFS.flatMap((chef, idx) => {
+// Dishes derived for every chef profile, plus extra synthetic dishes.
+const DERIVED_DISHES: Dish[] = CHEFS.flatMap((chef, idx) => {
   const cat = chef.categories[0] ?? 'chef-em-casa';
   const imgs = PHOTO_BY_CAT[cat] ?? [chef.coverImage, FOOD_PHOTOS.tastingCourse];
   const m1 = chef.menus[0];
@@ -52,3 +53,6 @@ export const DISHES: Dish[] = CHEFS.flatMap((chef, idx) => {
     },
   ];
 });
+
+/** 540 pratos demonstrativos: 300 derivados dos 150 chefs + 240 pratos extras. */
+export const DISHES: Dish[] = [...DERIVED_DISHES, ...EXTRA_DISHES];

@@ -20,6 +20,17 @@ import {
 } from '@/src/types/duchef';
 import { computeServiceScheduleWindow, getRelativeIsoDate } from '@/src/utils/dates';
 import { CHEFS } from './chefs';
+import {
+  GENERATED_ADMIN_CLIENTS,
+  GENERATED_BOOKINGS,
+  GENERATED_CONVERSATIONS,
+  GENERATED_COUPONS,
+  GENERATED_DISPUTES,
+  GENERATED_PAYOUTS,
+  GENERATED_PROPOSALS,
+  GENERATED_RECURRING_PLANS,
+  GENERATED_SUPPORT_TICKETS,
+} from './generated';
 import { CHEF_PORTRAITS, FOOD_PHOTOS } from './photos';
 
 export const INITIAL_USER_PROFILE: UserProfile = {
@@ -57,6 +68,7 @@ export const INITIAL_COUPONS: Coupon[] = [
   { code: 'ROMANTICO20', description: '20% OFF em jantares a dois', discountType: 'percent', value: 20, minOrder: 500, active: true, usageCount: 47 },
   { code: 'CHURRAS50', description: 'R$ 50 OFF em churrasqueiros', discountType: 'fixed', value: 50, minOrder: 600, active: true, usageCount: 83 },
   { code: 'BLACKCHEF', description: 'Cupom sazonal encerrado', discountType: 'percent', value: 25, minOrder: 1000, active: false, usageCount: 120 },
+  ...GENERATED_COUPONS,
 ];
 
 const STATUS_CYCLE: BookingStatus[] = [
@@ -227,11 +239,11 @@ const SEED_BOOKINGS_BUILDER = (): Booking[] => {
   });
 };
 
-// 21 realistic bookings computed cleanly through the integer-centavo pricing engine
-export const INITIAL_BOOKINGS: Booking[] = SEED_BOOKINGS_BUILDER();
+// 21 curated bookings + 180 deterministic synthetic bookings (201 total)
+export const INITIAL_BOOKINGS: Booking[] = [...SEED_BOOKINGS_BUILDER(), ...GENERATED_BOOKINGS];
 
-// 12 Commercial Quote Proposals with relative upcoming dates, menus, addons & allergies
-export const INITIAL_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_, i) => {
+// 12 curated proposals + 138 synthetic proposals (150 total)
+const BASE_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_, i) => {
   const chef = CHEFS[(i + 1) % 10]; // index 0 uses chef-2 whose availableDates[0] is free
   const menu = chef.menus[0];
   const guests = Math.max(menu.minGuests, 6 + (i % 8));
@@ -273,8 +285,10 @@ export const INITIAL_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_,
   };
 });
 
-// 15 Conversations
-export const INITIAL_CONVERSATIONS: Conversation[] = Array.from({ length: 15 }, (_, i) => {
+export const INITIAL_PROPOSALS: QuoteProposal[] = [...BASE_PROPOSALS, ...GENERATED_PROPOSALS];
+
+// 15 curated conversations + 85 synthetic conversations (100 total)
+const BASE_CONVERSATIONS: Conversation[] = Array.from({ length: 15 }, (_, i) => {
   const chef = CHEFS[i];
   const clientName = i < 4 ? 'Camila Duarte' : CLIENT_NAMES[3 + i];
   const menu = chef.menus[0];
@@ -353,6 +367,11 @@ export const INITIAL_CONVERSATIONS: Conversation[] = Array.from({ length: 15 }, 
   };
 });
 
+export const INITIAL_CONVERSATIONS: Conversation[] = [
+  ...BASE_CONVERSATIONS,
+  ...GENERATED_CONVERSATIONS,
+];
+
 export const INITIAL_NOTIFICATIONS: AppNotification[] = [
   {
     id: 'not-01',
@@ -428,7 +447,7 @@ export const PRO_PLANS: ProPlan[] = [
   },
 ];
 
-export const INITIAL_ADMIN_CLIENTS: AdminClient[] = CLIENT_NAMES.slice(0, 15).map((name, i) => ({
+const BASE_ADMIN_CLIENTS: AdminClient[] = CLIENT_NAMES.slice(0, 15).map((name, i) => ({
   id: `cli-${String(i + 1).padStart(2, '0')}`,
   name: i === 0 ? 'Camila Duarte' : name === 'Camila Duarte' ? `Luciana Prado ${i}` : name,
   email: `cliente${i + 1}@exemplo.com.br`,
@@ -439,8 +458,13 @@ export const INITIAL_ADMIN_CLIENTS: AdminClient[] = CLIENT_NAMES.slice(0, 15).ma
   status: i === 13 ? 'inativo' : 'ativo',
 }));
 
+export const INITIAL_ADMIN_CLIENTS: AdminClient[] = [
+  ...BASE_ADMIN_CLIENTS,
+  ...GENERATED_ADMIN_CLIENTS,
+];
+
 // Reconciled payouts derived directly from paid/concluded INITIAL_BOOKINGS in integer centavos
-export const INITIAL_PAYOUTS: AdminPayout[] = INITIAL_BOOKINGS.filter(
+const BASE_PAYOUTS: AdminPayout[] = INITIAL_BOOKINGS.filter(
   (b) => b.paymentStatus === 'simulado_pago'
 )
   .slice(0, 8)
@@ -461,12 +485,15 @@ export const INITIAL_PAYOUTS: AdminPayout[] = INITIAL_BOOKINGS.filter(
     };
   });
 
+export const INITIAL_PAYOUTS: AdminPayout[] = [...BASE_PAYOUTS, ...GENERATED_PAYOUTS];
+
 export const INITIAL_SUPPORT_TICKETS: SupportTicket[] = [
   { id: 'sup-01', requester: 'Camila Duarte', role: 'Cliente', subject: `Dúvida sobre troca de horário da reserva ${INITIAL_BOOKINGS[0].code}`, priority: 'media', date: getRelativeIsoDate(-1), status: 'aberto' },
   { id: 'sup-02', requester: 'Lorenzo Bellini', role: 'Chef', subject: 'Atualização de dados bancários demonstrativos', priority: 'baixa', date: getRelativeIsoDate(-2), status: 'respondido' },
   { id: 'sup-03', requester: 'Henrique Bastos', role: 'Cliente', subject: 'Inclusão de convidado celíaco de última hora', priority: 'alta', date: getRelativeIsoDate(-3), status: 'aberto' },
   { id: 'sup-04', requester: 'Rafael Dornelles', role: 'Chef', subject: 'Solicitação de aumento de raio de atendimento para 12 km', priority: 'baixa', date: getRelativeIsoDate(-6), status: 'fechado' },
   { id: 'sup-05', requester: 'Mariana Costa', role: 'Cliente', subject: 'Comprovante de reserva para reembolso corporativo', priority: 'media', date: getRelativeIsoDate(-7), status: 'respondido' },
+  ...GENERATED_SUPPORT_TICKETS,
 ];
 
 export const INITIAL_REPORTS: AdminReport[] = [
@@ -480,6 +507,7 @@ export const INITIAL_DISPUTES: AdminDispute[] = [
   { id: 'disp-01', bookingCode: INITIAL_BOOKINGS[10].code, clientName: 'Vitor Hugo', chefName: 'Rodrigo Lopes', amount: 340, reason: 'Divergência sobre taxa de deslocamento para condomínio afastado', date: getRelativeIsoDate(-4), status: 'aberta' },
   { id: 'disp-02', bookingCode: INITIAL_BOOKINGS[11].code, clientName: 'Daniela Azevedo', chefName: 'Beatriz Nogueira', amount: 180, reason: 'Reagendamento de brunch com menos de 24h', date: getRelativeIsoDate(-9), status: 'mediacao' },
   { id: 'disp-03', bookingCode: INITIAL_BOOKINGS[12].code, clientName: 'Roberto Silveira', chefName: 'Antônio Figueiredo', amount: 120, reason: 'Ajuste de insumos comprados em duplicidade', date: getRelativeIsoDate(-18), status: 'resolvida' },
+  ...GENERATED_DISPUTES,
 ];
 
 const CHEF1_CONCLUDED_CENTS = INITIAL_BOOKINGS.filter(
@@ -591,7 +619,7 @@ export const INITIAL_VERIFICATION_PROFILES = CHEFS.slice(0, 6).map((c, idx) => (
   reviewedAt: c.approvalStatus === 'approved' ? getRelativeIsoDate(-10) : undefined,
 }));
 
-export const INITIAL_RECURRING_PLANS = [
+const BASE_RECURRING_PLANS = [
   {
     id: 'rec-01',
     code: 'REC-2026-100',
@@ -613,6 +641,8 @@ export const INITIAL_RECURRING_PLANS = [
     createdAt: getRelativeIsoDate(-3),
   },
 ];
+
+export const INITIAL_RECURRING_PLANS = [...BASE_RECURRING_PLANS, ...GENERATED_RECURRING_PLANS];
 
 export const INITIAL_WASTE_LOGS = [
   {

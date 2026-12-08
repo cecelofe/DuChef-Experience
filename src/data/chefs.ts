@@ -1,5 +1,6 @@
 import { Chef } from '@/src/types/duchef';
 import { getNextWeekdayIsoDate, getRelativeIsoDate } from '@/src/utils/dates';
+import { GENERATED_CHEFS } from './generated';
 import { CHEF_PORTRAITS, FOOD_PHOTOS } from './photos';
 
 function buildRelativeDatesA(): string[] {
@@ -802,7 +803,7 @@ const SPECS: ChefSeedSpec[] = [
   },
 ];
 
-export const CHEFS: Chef[] = SPECS.map((s, idx) => ({
+const BASE_CHEFS: Chef[] = SPECS.map((s, idx) => ({
   id: s.id,
   name: s.name,
   specialty: s.specialty,
@@ -874,3 +875,9 @@ export const CHEFS: Chef[] = SPECS.map((s, idx) => ({
     },
   ],
 }));
+
+/**
+ * Marketplace base: 30 curated profiles + 120 deterministic synthetic profiles.
+ * Generated records are clearly demo-curated and never claim real verification.
+ */
+export const CHEFS: Chef[] = [...BASE_CHEFS, ...GENERATED_CHEFS];

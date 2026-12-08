@@ -1,7 +1,8 @@
 import { Experience } from '@/src/types/duchef';
+import { GENERATED_EXPERIENCES } from './generated';
 import { FOOD_PHOTOS } from './photos';
 
-export const EXPERIENCES: Experience[] = [
+const BASE_EXPERIENCES: Experience[] = [
   {
     id: 'exp-01',
     title: 'Noite na Toscana: Massas ao Vivo',
@@ -323,3 +324,6 @@ export const EXPERIENCES: Experience[] = [
     included: ['Assador + auxiliar', 'Costela e cortes nobres', 'Guarnições completas'],
   },
 ];
+
+/** 80 experiências: 20 autorais + 60 sintéticas determinísticas. */
+export const EXPERIENCES: Experience[] = [...BASE_EXPERIENCES, ...GENERATED_EXPERIENCES];
