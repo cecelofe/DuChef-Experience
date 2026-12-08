@@ -7,6 +7,8 @@ import {
   haversineDistanceKm,
   interpolateAlongWaypoints,
   maskResidentialAddress,
+  resolveIllustrativeDestination,
+  validateLiveCoordinate,
 } from '@/src/services/live/geo';
 import { getModalityRule } from '@/src/services/modalities';
 import {
@@ -63,17 +65,20 @@ export function createLiveSessionForBooking(params: {
   const origin: LiveCoordinate = {
     ...anchors.origin,
     timestamp: nowMs,
-    source: mode,
+    source: 'demo',
   };
+  // Destination is derived deterministically from the demo address around the city
+  // anchor. It is illustrative; real geocoding is a documented production dependency.
   const destination: LiveCoordinate = {
-    ...anchors.destination,
+    ...resolveIllustrativeDestination(chef?.city ?? 'São Paulo', booking.address),
     timestamp: nowMs,
-    source: mode,
+    source: 'demo',
   };
   const waypoints = buildRouteWaypoints(origin, destination);
   const distKm = haversineDistanceKm(origin, destination);
   const eta = estimateApproximateEtaMinutes(distKm);
   const modRule = getModalityRule(booking.modalityId);
+  const awaitingFirstFix = mode === 'real_gps';
 
   const retentionHours = 24;
   const session: LiveTrackingSession = {
@@ -85,12 +90,15 @@ export function createLiveSessionForBooking(params: {
     modality: modRule.liveModality,
     mode,
     status: 'ativa',
-    connectionState: 'connected',
-    accessToken: generateUniqueId('tok'),
+    connectionState: awaitingFirstFix ? 'reconnecting' : 'connected',
+    accessToken: generateUniqueId('viewer-tok'),
+    publisherToken: generateUniqueId('publisher-tok'),
     participantIds: [booking.chefId, booking.clientName],
     origin,
     destination,
     destinationLabel: maskResidentialAddress(booking.address, true),
+    // For real GPS we deliberately do NOT present the illustrative anchor as a
+    // live position; the UI hides the marker until a genuine fix arrives.
     currentPosition: origin,
     routeWaypoints: waypoints,
     demoProgress: 0,
@@ -101,6 +109,8 @@ export function createLiveSessionForBooking(params: {
     lastUpdatedAt: nowMs,
     staleThresholdMs: 90_000,
     retentionExpiresAt: new Date(nowMs + retentionHours * 3600_000).toISOString(),
+    mapIllustrative: true,
+    gpsAwaitingFirstFix: awaitingFirstFix,
   };
 
   return { ok: true, session };
@@ -111,7 +121,8 @@ export function advanceDemoLiveSession(
   stepDelta = 0.16,
   nowMs: number = Date.now()
 ): LiveTrackingSession {
-  if (session.status !== 'ativa') return session;
+  // Demo progression must never overwrite/impersonate an authorized real GPS session.
+  if (session.status !== 'ativa' || session.mode !== 'demo') return session;
   const nextProgress = Math.min(1, Math.max(0, Number((session.demoProgress + stepDelta).toFixed(2))));
   const pt = interpolateAlongWaypoints(session.routeWaypoints, nextProgress);
   const distKm = haversineDistanceKm(pt, session.destination);
@@ -136,20 +147,29 @@ export function advanceDemoLiveSession(
 
 export function updateLiveSessionWithRealCoordinate(
   session: LiveTrackingSession,
-  coord: LiveCoordinate
+  coord: LiveCoordinate,
+  nowMs: number = Date.now()
 ): LiveTrackingSession {
   if (session.status !== 'ativa') return session;
-  const distKm = haversineDistanceKm(coord, session.destination);
+  const validation = validateLiveCoordinate(coord, nowMs);
+  if (!validation.ok) {
+    // Keep last known position but expose the degraded state honestly.
+    return { ...session, connectionState: 'reconnecting' };
+  }
+  const safeCoord = validation.coordinate;
+  const distKm = haversineDistanceKm(safeCoord, session.destination);
   const eta = Math.max(1, estimateApproximateEtaMinutes(distKm) + (session.delayMinutes ?? 0));
   return {
     ...session,
     mode: 'real_gps',
     connectionState: 'connected',
-    currentPosition: coord,
+    currentPosition: safeCoord,
     distanceRemainingKm: distKm,
     etaMinutes: eta,
-    estimatedArrivalClock: formatApproximateArrivalClock(eta, new Date(coord.timestamp)),
-    lastUpdatedAt: coord.timestamp,
+    estimatedArrivalClock: formatApproximateArrivalClock(eta, new Date(safeCoord.timestamp)),
+    lastUpdatedAt: safeCoord.timestamp,
+    mapIllustrative: true,
+    gpsAwaitingFirstFix: false,
   };
 }
 

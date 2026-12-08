@@ -60,6 +60,7 @@ import {
   applyUpsertVerificationProfile,
   applyVerifyBookingConfirmationCode,
   PersistedState,
+  purgeExpiredLiveSessions,
 } from '@/src/services/domainStore';
 import { createAuditLogEntry } from '@/src/services/privacyAndAudit';
 import { fromCents, toCents } from '@/src/services/pricing';
@@ -537,7 +538,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
           (await AsyncStorage.getItem(LEGACY_V2_2_STORAGE_KEY));
         if (raw && active) {
           const parsed = JSON.parse(raw) as Partial<PersistedState>;
-          commitState((prev) => migratePersistedState(parsed, prev));
+          commitState((prev) => purgeExpiredLiveSessions(migratePersistedState(parsed, prev)));
         }
       } catch {
         // ignore storage errors

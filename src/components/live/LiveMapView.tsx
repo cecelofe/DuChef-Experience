@@ -20,7 +20,15 @@ export function LiveMapView({ session, palette, chefName, onRecenter }: LiveMapV
     const t = setInterval(() => setNowMs(Date.now()), 10_000);
     return () => clearInterval(t);
   }, []);
-  const stale = isLocationStale(session.currentPosition, Math.max(nowMs, session.lastUpdatedAt), session.staleThresholdMs);
+  const awaitingRealFix =
+    session.mode === 'real_gps' && Boolean(session.gpsAwaitingFirstFix) && !session.retentionScrubbed;
+  const stale = awaitingRealFix
+    ? false
+    : isLocationStale(
+        session.currentPosition,
+        Math.max(nowMs, session.lastUpdatedAt),
+        session.staleThresholdMs
+      );
 
   const projection = useMemo(() => {
     const allPts = [
@@ -82,18 +90,61 @@ export function LiveMapView({ session, palette, chefName, onRecenter }: LiveMapV
     <View style={[styles.wrap, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
       <View style={styles.topOverlay}>
         <View style={[styles.badge, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-          <View style={[styles.dot, { backgroundColor: session.mode === 'real_gps' ? palette.success : palette.info }]} />
+          <View
+            style={[
+              styles.dot,
+              {
+                backgroundColor: awaitingRealFix
+                  ? palette.warning
+                  : session.mode === 'real_gps'
+                    ? palette.success
+                    : palette.info,
+              },
+            ]}
+          />
           <Text style={[styles.badgeTxt, { color: palette.text }]}>
-            {session.mode === 'real_gps' ? 'GPS Real Autorizado' : 'Simulação Demonstrativa'}
+            {session.mode === 'real_gps'
+              ? awaitingRealFix
+                ? 'GPS Real · aguardando 1ª leitura'
+                : 'GPS Real Autorizado'
+              : 'Simulação Demonstrativa'}
           </Text>
         </View>
+        {session.mapIllustrative && !awaitingRealFix ? (
+          <View style={[styles.badge, { backgroundColor: palette.warningSoft, borderColor: palette.warning }]}>
+            <Ionicons name="information-circle-outline" size={13} color={palette.warning} />
+            <Text style={[styles.badgeTxt, { color: palette.warning }]}>Mapa ilustrativo</Text>
+          </View>
+        ) : null}
         <View style={[styles.badge, { backgroundColor: palette.surface, borderColor: palette.border }]}>
           <View style={[styles.dot, { backgroundColor: connColor }]} />
           <Text style={[styles.badgeTxt, { color: palette.textSecondary }]}>{connLabel}</Text>
         </View>
       </View>
 
-      <View style={styles.svgContainer}>
+      {session.retentionScrubbed ? (
+        <View style={[styles.emptyMap, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Ionicons name="shield-checkmark-outline" size={26} color={palette.textMuted} />
+          <Text style={[styles.emptyMapTitle, { color: palette.text }]}>
+            Localização removida por retenção
+          </Text>
+          <Text style={[styles.emptyMapText, { color: palette.textSecondary }]}>
+            Os dados de trajeto desta sessão foram apagados após o prazo de retenção demonstrativo.
+          </Text>
+        </View>
+      ) : awaitingRealFix ? (
+        <View style={[styles.emptyMap, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <Ionicons name="locate-outline" size={26} color={palette.primary} />
+          <Text style={[styles.emptyMapTitle, { color: palette.text }]}>
+            Aguardando a primeira leitura real do GPS
+          </Text>
+          <Text style={[styles.emptyMapText, { color: palette.textSecondary }]}>
+            Nenhuma coordenada ilustrativa é exibida no modo GPS real. Autorize o acesso em primeiro
+            plano no dispositivo para iniciar o trajeto.
+          </Text>
+        </View>
+      ) : (
+        <View style={styles.svgContainer}>
         <Svg width="100%" height={210} viewBox="0 0 320 210">
           <Rect x={0} y={0} width={320} height={210} rx={12} fill={palette.surface} />
           {/* Stylized urban street grid */}
@@ -161,7 +212,8 @@ export function LiveMapView({ session, palette, chefName, onRecenter }: LiveMapV
             <Ionicons name="add" size={18} color={palette.text} />
           </Pressable>
         </View>
-      </View>
+        </View>
+      )}
 
       {stale && session.status === 'ativa' ? (
         <View style={[styles.staleAlert, { backgroundColor: palette.warningSoft, borderColor: palette.warning }]}>
@@ -174,9 +226,15 @@ export function LiveMapView({ session, palette, chefName, onRecenter }: LiveMapV
 
       <View style={styles.legendRow}>
         <Text style={[styles.legendTxt, { color: palette.textSecondary }]} numberOfLines={1}>
-          ● {chefName} ({session.currentPosition.latitude.toFixed(4)}, {session.currentPosition.longitude.toFixed(4)})
+          {session.retentionScrubbed
+            ? '● Dados de localização removidos'
+            : awaitingRealFix
+              ? `● ${chefName} · sem posição real ainda`
+              : `● ${chefName} (${session.currentPosition.latitude.toFixed(4)}, ${session.currentPosition.longitude.toFixed(4)})`}
         </Text>
-        <Text style={[styles.attrTxt, { color: palette.textMuted }]}>Base coord. © OpenStreetMap</Text>
+        <Text style={[styles.attrTxt, { color: palette.textMuted }]}>
+          {session.mapIllustrative ? 'Base ilustrativa · © OpenStreetMap' : 'Base coord. © OpenStreetMap'}
+        </Text>
       </View>
     </View>
   );
@@ -197,6 +255,17 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   badgeTxt: { fontFamily: Fonts.semiBold, fontSize: 12 },
   svgContainer: { position: 'relative', borderRadius: Radii.md, overflow: 'hidden' },
+  emptyMap: {
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    padding: 22,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyMapTitle: { fontFamily: Fonts.bold, fontSize: 14.5, textAlign: 'center' },
+  emptyMapText: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 18, textAlign: 'center' },
+
   mapControls: { position: 'absolute', right: 8, bottom: 8, gap: 6 },
   ctrlBtn: {
     width: 34,

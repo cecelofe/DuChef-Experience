@@ -15,6 +15,14 @@ import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { maskResidentialAddress } from '@/src/services/live/geo';
 import { canAccessLiveSession, canStartLiveTracking } from '@/src/services/live/liveSession';
 import { LocationWatchHandle, startForegroundGpsWatch } from '@/src/services/live/locationAdapter';
+import {
+  createRelaySession,
+  isLiveRelayConfigured,
+  publishToLiveRelay,
+  stopRelaySession,
+  subscribeLiveRelayStream,
+} from '@/src/services/live/realtimeTransport';
+import { useDemoRuntime } from '@/src/store/DemoRuntimeContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatDateBR, Radii } from '@/src/theme/tokens';
 
@@ -55,6 +63,9 @@ export default function DuChefLiveScreen() {
   const [delayMinutes, setDelayMinutes] = useState('15');
   const [delayReason, setDelayReason] = useState('Trânsito intenso no trajeto');
   const [autoDemo, setAutoDemo] = useState(false);
+  const [relayStatus, setRelayStatus] = useState<string | null>(null);
+  const { networkMode, setNetworkMode } = useDemoRuntime();
+  const relayConfigured = isLiveRelayConfigured();
 
   useEffect(() => {
     return () => {
@@ -79,6 +90,77 @@ export default function DuChefLiveScreen() {
     }, 3000);
     return () => clearInterval(id);
   }, [autoDemo, session, advanceDemoLive]);
+
+  // Optional isolated local relay (disabled unless EXPO_PUBLIC_DUCHEF_LIVE_RELAY
+  // is explicitly configured). Demo never depends on it and never fakes success.
+  useEffect(() => {
+    if (!relayConfigured || !session || session.status !== 'ativa') return;
+    let active = true;
+    let unsubscribe: (() => void) | undefined;
+    (async () => {
+      const publisherToken = session.publisherToken ?? session.accessToken;
+      const created = await createRelaySession({
+        sessionId: session.id,
+        bookingId: session.bookingId,
+        publisherToken,
+        viewerToken: session.accessToken,
+      });
+      if (!active) return;
+      if (!created.ok) {
+        setRelayStatus(created.error ?? 'Relay local indisponível.');
+        return;
+      }
+      setRelayStatus('Relay local conectado');
+      if (role === 'client') {
+        unsubscribe = subscribeLiveRelayStream(session.id, session.accessToken, {
+          onCoordinate: (coord) => updateLiveRealCoordinate(session.id, coord),
+          onConnectionChange: (state) => {
+            if (state === 'reconnecting') setRelayStatus('Relay reconectando...');
+            if (state === 'offline') setRelayStatus('Relay encerrado.');
+          },
+        });
+      }
+    })();
+    return () => {
+      active = false;
+      unsubscribe?.();
+    };
+  }, [
+    relayConfigured,
+    session?.id,
+    session?.status,
+    session?.accessToken,
+    session?.publisherToken,
+    role,
+    updateLiveRealCoordinate,
+    session,
+  ]);
+
+  // Publisher side of the optional relay: only real GPS coordinates are sent.
+  useEffect(() => {
+    if (!relayConfigured || !session || session.status !== 'ativa' || session.mode !== 'real_gps') {
+      return;
+    }
+    if (session.gpsAwaitingFirstFix || role === 'client') return;
+    publishToLiveRelay(
+      session.id,
+      session.publisherToken ?? session.accessToken,
+      session.currentPosition
+    ).then((result) => {
+      if (!result.delivered) setRelayStatus(result.error ?? 'Relay indisponível.');
+    });
+  }, [
+    relayConfigured,
+    session?.id,
+    session?.lastUpdatedAt,
+    session?.mode,
+    session?.gpsAwaitingFirstFix,
+    session?.currentPosition,
+    session?.publisherToken,
+    session?.accessToken,
+    role,
+    session,
+  ]);
 
   if (!booking) {
     return (
@@ -118,6 +200,17 @@ export default function DuChefLiveScreen() {
 
   const startAuth = canStartLiveTracking(booking);
   const statusMeta = BOOKING_STATUS_META[booking.status];
+  const displaySession = session
+    ? {
+        ...session,
+        connectionState:
+          networkMode === 'offline'
+            ? ('offline' as const)
+            : networkMode === 'slow' && session.connectionState === 'connected'
+              ? ('reconnecting' as const)
+              : session.connectionState,
+      }
+    : null;
 
   const handleStartDemo = () => {
     setGpsError(null);
@@ -186,7 +279,7 @@ export default function DuChefLiveScreen() {
           {session ? (
             <>
               <LiveMapView
-                session={session}
+                session={displaySession ?? session}
                 palette={palette}
                 chefName={chef?.name ?? 'Profissional'}
               />
@@ -225,6 +318,41 @@ export default function DuChefLiveScreen() {
                     <Text style={[styles.sub, { color: palette.textMuted }]}>
                       Destino: {session.destinationLabel}
                     </Text>
+                    <View style={styles.wrapRow}>
+                      <StatusPill
+                        label={
+                          session.mode === 'real_gps'
+                            ? session.gpsAwaitingFirstFix
+                              ? 'GPS real · sem primeira leitura'
+                              : 'GPS real autorizado'
+                            : 'Modo demonstrativo'
+                        }
+                        tone={session.mode === 'real_gps' && !session.gpsAwaitingFirstFix ? 'success' : 'info'}
+                      />
+                      <StatusPill
+                        label={session.mapIllustrative ? 'Mapa ilustrativo' : 'Mapa real'}
+                        tone="warning"
+                      />
+                      <StatusPill
+                        label={
+                          displaySession?.connectionState === 'connected'
+                            ? 'Conectado'
+                            : displaySession?.connectionState === 'reconnecting'
+                              ? 'Reconectando'
+                              : displaySession?.connectionState === 'permission_denied'
+                                ? 'Permissão negada'
+                                : 'Offline'
+                        }
+                        tone={
+                          displaySession?.connectionState === 'connected'
+                            ? 'success'
+                            : displaySession?.connectionState === 'reconnecting'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                      />
+                      {relayStatus ? <StatusPill label={relayStatus} tone="neutral" /> : null}
+                    </View>
                     {session.delayReason ? (
                       <ErrorBanner
                         title={`Aviso de atraso (+${session.delayMinutes ?? 0} min)`}
@@ -308,6 +436,32 @@ export default function DuChefLiveScreen() {
 
                   <Divider />
 
+                  <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                    Simular conectividade (cenário demo)
+                  </Text>
+                  <View style={styles.wrapRow}>
+                    <Button
+                      label="Online"
+                      size="sm"
+                      variant={networkMode === 'online' ? 'primary' : 'outline'}
+                      onPress={() => setNetworkMode('online')}
+                    />
+                    <Button
+                      label="Conexão lenta"
+                      size="sm"
+                      variant={networkMode === 'slow' ? 'primary' : 'outline'}
+                      onPress={() => setNetworkMode('slow')}
+                    />
+                    <Button
+                      label="Perda de conexão"
+                      size="sm"
+                      variant={networkMode === 'offline' ? 'primary' : 'outline'}
+                      onPress={() => setNetworkMode('offline')}
+                    />
+                  </View>
+
+                  <Divider />
+
                   <Button
                     label="Encerrar compartilhamento"
                     variant="outline"
@@ -315,6 +469,12 @@ export default function DuChefLiveScreen() {
                     onPress={() => {
                       setAutoDemo(false);
                       watchRef.current?.stop();
+                      if (relayConfigured) {
+                        stopRelaySession(
+                          session.id,
+                          session.publisherToken ?? session.accessToken
+                        ).catch(() => {});
+                      }
                       stopLiveSession(session.id, 'manual_stop');
                     }}
                   />
@@ -425,4 +585,5 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   footerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

@@ -540,6 +540,14 @@ export interface LiveTrackingSession {
   retentionExpiresAt: string;
   endedAt?: string;
   endReason?: 'arrived' | 'delivered' | 'cancelled' | 'manual_stop';
+  /** True whenever the base map/anchors are illustrative and must never be labeled as real GPS. */
+  mapIllustrative?: boolean;
+  /** Real GPS session created but still waiting for the first genuine position fix. */
+  gpsAwaitingFirstFix?: boolean;
+  /** Coordinates were scrubbed after the retention window elapsed. */
+  retentionScrubbed?: boolean;
+  /** Publisher credential for the optional local SSE relay (never shown as viewer token). */
+  publisherToken?: string;
 }
 
 export interface FavoriteAddress {

@@ -81,6 +81,71 @@ export function maskResidentialAddress(address: string, authorized: boolean): st
   return 'Endereço residencial protegido até autorização do atendimento';
 }
 
+/** Validate every incoming coordinate before it can update a live session or the relay. */
+export function validateLiveCoordinate(
+  candidate: unknown,
+  nowMs: number = Date.now()
+): { ok: true; coordinate: LiveCoordinate } | { ok: false; error: string } {
+  if (!candidate || typeof candidate !== 'object') {
+    return { ok: false, error: 'Coordenada inválida.' };
+  }
+  const value = candidate as Partial<LiveCoordinate>;
+  if (typeof value.latitude !== 'number' || !Number.isFinite(value.latitude)) {
+    return { ok: false, error: 'Latitude inválida.' };
+  }
+  if (typeof value.longitude !== 'number' || !Number.isFinite(value.longitude)) {
+    return { ok: false, error: 'Longitude inválida.' };
+  }
+  if (value.latitude < -90 || value.latitude > 90) {
+    return { ok: false, error: 'Latitude fora do intervalo permitido (-90 a 90).' };
+  }
+  if (value.longitude < -180 || value.longitude > 180) {
+    return { ok: false, error: 'Longitude fora do intervalo permitido (-180 a 180).' };
+  }
+  const timestamp = typeof value.timestamp === 'number' ? value.timestamp : nowMs;
+  if (!Number.isFinite(timestamp) || timestamp < 0) {
+    return { ok: false, error: 'Timestamp inválido.' };
+  }
+  if (timestamp > nowMs + 5 * 60_000) {
+    return { ok: false, error: 'Timestamp no futuro não é aceito.' };
+  }
+  const accuracyMeters =
+    typeof value.accuracyMeters === 'number' && Number.isFinite(value.accuracyMeters) && value.accuracyMeters >= 0
+      ? value.accuracyMeters
+      : undefined;
+  return {
+    ok: true,
+    coordinate: {
+      latitude: Number(value.latitude.toFixed(6)),
+      longitude: Number(value.longitude.toFixed(6)),
+      accuracyMeters,
+      timestamp,
+      source: value.source === 'real_gps' ? 'real_gps' : 'demo',
+    },
+  };
+}
+
+/**
+ * Deterministic illustrative destination derived from the client address around
+ * the city anchor. Never claims to be a geocoded real address; the UI labels it.
+ */
+export function resolveIllustrativeDestination(
+  city: string,
+  address: string
+): { latitude: number; longitude: number } {
+  const anchors = getCityAnchorCoordinates(city);
+  let hash = 0;
+  for (let i = 0; i < address.length; i += 1) {
+    hash = (hash * 31 + address.charCodeAt(i)) % 100000;
+  }
+  const latOffset = ((hash % 41) - 20) / 2000; // ±0.010
+  const lonOffset = ((Math.floor(hash / 41) % 41) - 20) / 2000;
+  return {
+    latitude: Number((anchors.destination.latitude + latOffset).toFixed(6)),
+    longitude: Number((anchors.destination.longitude + lonOffset).toFixed(6)),
+  };
+}
+
 /** Default urban anchors for demo map projection when GPS coordinates are not yet persisted. */
 export function getCityAnchorCoordinates(city: string): {
   origin: { latitude: number; longitude: number };
