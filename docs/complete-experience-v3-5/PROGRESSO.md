@@ -46,3 +46,4 @@ npx playwright test # 14 testes E2E
 - O relay SSE permanece desligado por padrão; exige `EXPO_PUBLIC_DUCHEF_LIVE_RELAY`.
 - A API real não está conectada; `EXPO_PUBLIC_DUCHEF_PROVIDER=api` falha de forma explícita.
 - Worktree isolada: V1, V2, V2.2 e V3 não foram alteradas.
+- Backup final verificado: `DuChef-Backups/DuChef-V3.5-complete-experience-2026-12-08.zip` — SHA-256 `f410ba194ee2404bec3f358be2be7c582d498f6e3514bf06554075401519dfa8`.
