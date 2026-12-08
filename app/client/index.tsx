@@ -10,20 +10,27 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BrandMark } from '@/src/components/ui/BrandMark';
 import { CleanChefCard } from '@/src/components/ui/CleanChefCard';
 import {
   Button,
   CleanImage,
   SectionTitle,
+  StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
+import { SemanticIcon, semanticIconForCategory } from '@/src/components/ui/GastronomyIcon';
+import { ResponsiveGrid, ScreenScroll, SectionCard } from '@/src/components/ui/Layout';
 import { DEMO_LOCATIONS } from '@/src/data/seed';
+import { useResponsive } from '@/src/hooks/useResponsive';
+import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
+import { useCart } from '@/src/store/CartContext';
 import { useDuChef } from '@/src/store/DuChefContext';
-import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
+import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
+import { Chef } from '@/src/types/duchef';
 
 export default function ClientHomeScreen() {
   const router = useRouter();
-  const insets = useSafeAreaInsets();
+  const { isDesktop, isTablet, gridColumns, categoryColumns } = useResponsive();
   const {
     palette,
     userProfile,
@@ -31,11 +38,17 @@ export default function ClientHomeScreen() {
     chefs,
     categories,
     experiences,
+    coupons,
+    bookings,
+    notifications,
+    markAllNotificationsRead,
     showToast,
   } = useDuChef();
+  const { itemCount } = useCart();
 
   const [search, setSearch] = useState('');
   const [locationModal, setLocationModal] = useState(false);
+  const [notificationsModal, setNotificationsModal] = useState(false);
 
   const approvedChefs = useMemo(
     () => chefs.filter((c) => c.approvalStatus === 'approved'),
@@ -56,8 +69,8 @@ export default function ClientHomeScreen() {
         const bInCity = b.city.toLowerCase() === cityKey ? 0 : 1;
         return aInCity - bInCity || b.rating - a.rating;
       })
-      .slice(0, 6);
-  }, [approvedChefs, userProfile.city]);
+      .slice(0, isDesktop ? 6 : 6);
+  }, [approvedChefs, userProfile.city, isDesktop]);
 
   const nearbyChefs = useMemo(() => {
     const cityKey = userProfile.city.toLowerCase();
@@ -70,7 +83,37 @@ export default function ClientHomeScreen() {
       .slice(0, 6);
   }, [approvedChefs, userProfile.city]);
 
-  const specialExperiences = useMemo(() => experiences.slice(0, 8), [experiences]);
+  const specialExperiences = useMemo(() => experiences.slice(0, isDesktop ? 8 : 8), [experiences, isDesktop]);
+
+  const userBookings = useMemo(
+    () => bookings.filter((b) => b.clientName.trim() === userProfile.name.trim()),
+    [bookings, userProfile.name]
+  );
+
+  const activeBookings = useMemo(
+    () =>
+      userBookings.filter(
+        (b) => b.status !== 'concluido' && b.status !== 'cancelado' && b.status !== 'entregue'
+      ),
+    [userBookings]
+  );
+
+  const rehireChefs = useMemo(() => {
+    const completed = userBookings.filter((b) => b.status === 'concluido');
+    const ids = Array.from(new Set(completed.map((b) => b.chefId)));
+    return ids
+      .map((id) => approvedChefs.find((c) => c.id === id))
+      .filter((c): c is Chef => Boolean(c))
+      .slice(0, 3);
+  }, [userBookings, approvedChefs]);
+
+  const clientNotifications = useMemo(
+    () => notifications.filter((n) => n.audience === 'client' || n.audience === 'all').slice(0, 30),
+    [notifications]
+  );
+  const unreadNotifications = clientNotifications.filter((n) => !n.read).length;
+
+  const offers = useMemo(() => coupons.filter((c) => c.active).slice(0, 3), [coupons]);
 
   const handleSearchSubmit = () => {
     router.push({
@@ -79,50 +122,91 @@ export default function ClientHomeScreen() {
     });
   };
 
+  const chefSection = (list: Chef[]) =>
+    isTablet || isDesktop ? (
+      <ResponsiveGrid columns={isDesktop ? Math.min(3, gridColumns) : 2} gap={14}>
+        {list.map((chef) => (
+          <CleanChefCard key={chef.id} chef={chef} onPress={() => router.push(`/chef/${chef.id}`)} />
+        ))}
+      </ResponsiveGrid>
+    ) : (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
+        {list.map((chef) => (
+          <CleanChefCard
+            key={chef.id}
+            chef={chef}
+            compact
+            onPress={() => router.push(`/chef/${chef.id}`)}
+          />
+        ))}
+      </ScrollView>
+    );
+
   return (
-    <View style={[styles.root, { backgroundColor: palette.background }]}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scroll,
-          { paddingTop: Math.max(insets.top + 12, 20), paddingBottom: 32 },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.container}>
-          {/* 1. Localização */}
-          <View style={styles.topRow}>
+    <View style={{ flex: 1, backgroundColor: palette.background }}>
+      <ScreenScroll contentContainerStyle={{ gap: 22 }}>
+        {/* Brand + location + quick actions */}
+        <View style={styles.topRow}>
+          <View style={styles.brandRow}>
+            <BrandMark size="sm" />
             <Pressable
               onPress={() => setLocationModal(true)}
               accessibilityRole="button"
               accessibilityLabel="Alterar localização"
-              style={[
-                styles.locationBtn,
-                { backgroundColor: palette.surfaceSecondary },
-              ]}
+              style={[styles.locationBtn, { backgroundColor: palette.surfaceSecondary }]}
             >
-              <Ionicons name="location-outline" size={16} color={palette.primary} />
+              <Ionicons name="location-outline" size={15} color={palette.primary} />
               <Text style={[styles.locationTxt, { color: palette.text }]} numberOfLines={1}>
                 {userProfile.neighborhood}, {userProfile.city}
               </Text>
-              <Ionicons name="chevron-down" size={15} color={palette.textMuted} />
-            </Pressable>
-
-            <Pressable
-              onPress={() => router.push('/')}
-              accessibilityRole="button"
-              accessibilityLabel="Trocar modo de demonstração"
-              style={[styles.demoBtn, { borderColor: palette.border }]}
-            >
-              <Text style={[styles.demoBtnTxt, { color: palette.textSecondary }]}>Demo</Text>
+              <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
             </Pressable>
           </View>
 
-          {/* Pergunta central */}
+          <View style={styles.actionsRow}>
+            <Pressable
+              onPress={() => setNotificationsModal(true)}
+              accessibilityRole="button"
+              accessibilityLabel={`Notificações${unreadNotifications > 0 ? `, ${unreadNotifications} não lidas` : ''}`}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceSecondary }]}
+            >
+              <Ionicons name="notifications-outline" size={19} color={palette.text} />
+              {unreadNotifications > 0 ? (
+                <View style={[styles.badge, { backgroundColor: palette.danger }]}>
+                  <Text style={styles.badgeTxt}>{unreadNotifications > 9 ? '9+' : unreadNotifications}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/cart')}
+              accessibilityRole="button"
+              accessibilityLabel={`Sacola com ${itemCount} itens`}
+              style={[styles.iconBtn, { backgroundColor: palette.surfaceSecondary }]}
+            >
+              <Ionicons name="bag-handle-outline" size={19} color={palette.text} />
+              {itemCount > 0 ? (
+                <View style={[styles.badge, { backgroundColor: palette.primary }]}>
+                  <Text style={styles.badgeTxt}>{itemCount > 9 ? '9+' : itemCount}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+            <Pressable
+              onPress={() => router.push('/demo-center')}
+              accessibilityRole="button"
+              accessibilityLabel="Abrir Central de Demonstração"
+              style={[styles.demoBtn, { borderColor: palette.border }]}
+            >
+              <Ionicons name="flask-outline" size={14} color={palette.textSecondary} />
+              <Text style={[styles.demoBtnTxt, { color: palette.textSecondary }]}>Demo</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Hero question + search */}
+        <View style={styles.heroBlock}>
           <Text style={[styles.mainQuestion, { color: palette.text }]}>
             O que você gostaria de contratar?
           </Text>
-
-          {/* 2. Campo de busca + Encontrar meu chef */}
           <View style={styles.searchGroup}>
             <View
               style={[
@@ -160,34 +244,73 @@ export default function ClientHomeScreen() {
                 { backgroundColor: palette.primarySoft, borderColor: palette.primary },
               ]}
             >
-              <Ionicons name="sparkles-outline" size={18} color={palette.primary} />
+              <SemanticIcon name="ia" size={18} color={palette.primary} />
               <Text style={[styles.findChefTxt, { color: palette.primary }]}>
                 Não sabe quem escolher? Encontrar meu chef
               </Text>
               <Ionicons name="arrow-forward" size={16} color={palette.primary} />
             </Pressable>
           </View>
+        </View>
 
-          {/* 3. Categorias de serviços (7 principais) */}
+        {/* Active orders */}
+        {activeBookings.length > 0 ? (
           <View>
             <SectionTitle
-              title="Categorias de serviços"
-              actionLabel="Ver todas"
-              onAction={() => router.push('/client/explore')}
+              title="Pedidos ativos"
+              subtitle="Acompanhe o profissional e o pagamento simulado"
+              actionLabel="Ver todos"
+              onAction={() => router.push('/client/bookings')}
             />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}
-            >
+            <View style={{ gap: 10 }}>
+              {activeBookings.slice(0, 2).map((booking) => {
+                const chef = chefs.find((c) => c.id === booking.chefId);
+                const meta = BOOKING_STATUS_META[booking.status];
+                return (
+                  <Pressable
+                    key={booking.id}
+                    onPress={() => router.push(`/booking/${booking.id}`)}
+                    style={[
+                      styles.activeOrderCard,
+                      { backgroundColor: palette.surface, borderColor: palette.border },
+                    ]}
+                  >
+                    <View style={[styles.activeIcon, { backgroundColor: palette.primarySoft }]}>
+                      <SemanticIcon name="rastreamento" size={20} color={palette.primary} />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.activeTitle, { color: palette.text }]} numberOfLines={1}>
+                        {booking.menuTitle} · {chef?.name ?? 'Profissional'}
+                      </Text>
+                      <Text style={[styles.activeSub, { color: palette.textSecondary }]} numberOfLines={1}>
+                        {booking.code} · {booking.guests} pessoas · {formatDateBR(booking.date)}{' '}
+                        {booking.time}
+                      </Text>
+                    </View>
+                    <StatusPill label={meta.label} tone={meta.tone} />
+                    <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
+
+        {/* Categories */}
+        <View>
+          <SectionTitle
+            title="Categorias de serviços"
+            subtitle="Encontre o formato ideal para o seu momento"
+            actionLabel="Ver todas"
+            onAction={() => router.push('/client/explore')}
+          />
+          {isTablet || isDesktop ? (
+            <ResponsiveGrid columns={categoryColumns} gap={10}>
               {primaryCategories.map((cat) => (
                 <Pressable
                   key={cat.id}
                   onPress={() =>
-                    router.push({
-                      pathname: '/client/explore',
-                      params: { category: cat.id },
-                    })
+                    router.push({ pathname: '/client/explore', params: { category: cat.id } })
                   }
                   accessibilityRole="button"
                   style={[
@@ -196,8 +319,8 @@ export default function ClientHomeScreen() {
                   ]}
                 >
                   <View style={[styles.catIconBox, { backgroundColor: palette.surface }]}>
-                    <Ionicons
-                      name={cat.icon as keyof typeof Ionicons.glyphMap}
+                    <SemanticIcon
+                      name={semanticIconForCategory(cat.id)}
                       size={20}
                       color={palette.primary}
                     />
@@ -207,70 +330,160 @@ export default function ClientHomeScreen() {
                   </Text>
                 </Pressable>
               ))}
+              <Pressable
+                onPress={() => router.push('/client/explore')}
+                accessibilityRole="button"
+                style={[
+                  styles.catTile,
+                  { backgroundColor: palette.surface, borderColor: palette.border, borderStyle: 'dashed' },
+                ]}
+              >
+                <View style={[styles.catIconBox, { backgroundColor: palette.surfaceSecondary }]}>
+                  <Ionicons name="apps-outline" size={20} color={palette.textSecondary} />
+                </View>
+                <Text style={[styles.catLabel, { color: palette.textSecondary }]}>Mais categorias</Text>
+              </Pressable>
+            </ResponsiveGrid>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
+              {primaryCategories.map((cat) => (
+                <Pressable
+                  key={cat.id}
+                  onPress={() =>
+                    router.push({ pathname: '/client/explore', params: { category: cat.id } })
+                  }
+                  accessibilityRole="button"
+                  style={[
+                    styles.catTile,
+                    styles.catTilePhone,
+                    { backgroundColor: palette.surfaceSecondary, borderColor: palette.border },
+                  ]}
+                >
+                  <View style={[styles.catIconBox, { backgroundColor: palette.surface }]}>
+                    <SemanticIcon
+                      name={semanticIconForCategory(cat.id)}
+                      size={20}
+                      color={palette.primary}
+                    />
+                  </View>
+                  <Text style={[styles.catLabel, { color: palette.text }]} numberOfLines={2}>
+                    {cat.name}
+                  </Text>
+                </Pressable>
+              ))}
+              <Pressable
+                onPress={() => router.push('/client/explore')}
+                accessibilityRole="button"
+                style={[
+                  styles.catTile,
+                  styles.catTilePhone,
+                  { backgroundColor: palette.surface, borderColor: palette.border, borderStyle: 'dashed' },
+                ]}
+              >
+                <View style={[styles.catIconBox, { backgroundColor: palette.surfaceSecondary }]}>
+                  <Ionicons name="apps-outline" size={20} color={palette.textSecondary} />
+                </View>
+                <Text style={[styles.catLabel, { color: palette.textSecondary }]}>Mais categorias</Text>
+              </Pressable>
             </ScrollView>
-          </View>
+          )}
+        </View>
 
-          {/* 4. Chefs recomendados */}
+        {/* Offers */}
+        {offers.length > 0 ? (
           <View>
             <SectionTitle
-              title="Chefs recomendados"
-              subtitle="Selecionados pela avaliação e clareza de cardápio"
-              actionLabel="Explorar"
-              onAction={() => router.push('/client/explore')}
+              title="Ofertas demonstrativas"
+              subtitle="Cupons ativos para testar no checkout"
+              actionLabel="Benefícios"
+              onAction={() => router.push('/benefits')}
             />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}
-            >
-              {recommendedChefs.map((chef) => (
-                <CleanChefCard
-                  key={chef.id}
-                  chef={chef}
-                  compact
-                  onPress={() => router.push(`/chef/${chef.id}`)}
-                />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
+              {offers.map((coupon) => (
+                <Pressable
+                  key={coupon.code}
+                  onPress={() => {
+                    showToast(`Cupom ${coupon.code}`, `${coupon.description}. Use no checkout.`, 'info');
+                  }}
+                  style={[
+                    styles.offerCard,
+                    { backgroundColor: palette.surface, borderColor: palette.border },
+                  ]}
+                >
+                  <View style={[styles.offerIcon, { backgroundColor: palette.primarySoft }]}>
+                    <SemanticIcon name="gift" size={20} color={palette.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.offerCode, { color: palette.primary }]}>{coupon.code}</Text>
+                    <Text style={[styles.offerDesc, { color: palette.textSecondary }]} numberOfLines={2}>
+                      {coupon.description}
+                    </Text>
+                    <Text style={[styles.offerMin, { color: palette.textMuted }]}>
+                      Pedido mínimo {formatBRL(coupon.minOrder)}
+                    </Text>
+                  </View>
+                </Pressable>
               ))}
             </ScrollView>
           </View>
+        ) : null}
 
-          {/* 5. Profissionais próximos */}
-          <View>
-            <SectionTitle
-              title="Profissionais próximos"
-              subtitle={`Atendendo ${userProfile.neighborhood} e arredores`}
-              actionLabel="Ver mapa"
-              onAction={() =>
-                router.push({ pathname: '/client/explore', params: { view: 'map' } })
-              }
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}
-            >
-              {nearbyChefs.map((chef) => (
-                <CleanChefCard
-                  key={chef.id}
-                  chef={chef}
-                  compact
-                  onPress={() => router.push(`/chef/${chef.id}`)}
-                />
+        {/* Recommended */}
+        <View>
+          <SectionTitle
+            title="Chefs recomendados"
+            subtitle="Selecionados pela avaliação e clareza de cardápio"
+            actionLabel="Explorar"
+            onAction={() => router.push('/client/explore')}
+          />
+          {chefSection(recommendedChefs)}
+        </View>
+
+        {/* Nearby */}
+        <View>
+          <SectionTitle
+            title="Profissionais próximos"
+            subtitle={`Atendendo ${userProfile.neighborhood} e arredores`}
+            actionLabel="Ver mapa"
+            onAction={() => router.push({ pathname: '/client/explore', params: { view: 'map' } })}
+          />
+          {chefSection(nearbyChefs)}
+        </View>
+
+        {/* Experiences */}
+        <View>
+          <SectionTitle
+            title="Experiências especiais"
+            subtitle="Roteiros completos com preço fechado por pessoa"
+          />
+          {isTablet || isDesktop ? (
+            <ResponsiveGrid columns={isDesktop ? Math.min(3, gridColumns) : 2} gap={14}>
+              {specialExperiences.map((exp) => (
+                <Pressable
+                  key={exp.id}
+                  onPress={() => router.push(`/experience/${exp.id}`)}
+                  style={[
+                    styles.expCard,
+                    { backgroundColor: palette.surface, borderColor: palette.border, width: '100%' },
+                  ]}
+                >
+                  <CleanImage uri={exp.image} style={styles.expImg} label={exp.title} />
+                  <View style={styles.expBody}>
+                    <Text style={[styles.expTitle, { color: palette.text }]} numberOfLines={2}>
+                      {exp.title}
+                    </Text>
+                    <Text style={[styles.expSub, { color: palette.textSecondary }]} numberOfLines={1}>
+                      {exp.duration} · {exp.minGuests}–{exp.maxGuests} pessoas
+                    </Text>
+                    <Text style={[styles.expPrice, { color: palette.primary }]}>
+                      {formatBRL(exp.pricePerGuest)}/pessoa
+                    </Text>
+                  </View>
+                </Pressable>
               ))}
-            </ScrollView>
-          </View>
-
-          {/* 6. Experiências especiais */}
-          <View>
-            <SectionTitle
-              title="Experiências especiais"
-              subtitle="Roteiros completos com preço fechado por pessoa"
-            />
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}
-            >
+            </ResponsiveGrid>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.horizontalList}>
               {specialExperiences.map((exp) => (
                 <Pressable
                   key={exp.id}
@@ -295,9 +508,50 @@ export default function ClientHomeScreen() {
                 </Pressable>
               ))}
             </ScrollView>
-          </View>
+          )}
         </View>
-      </ScrollView>
+
+        {/* Rehire */}
+        {rehireChefs.length > 0 ? (
+          <View>
+            <SectionTitle
+              title="Contratar novamente"
+              subtitle="Profissionais que já atenderam você"
+              actionLabel="Meus pedidos"
+              onAction={() => router.push('/client/bookings')}
+            />
+            {chefSection(rehireChefs)}
+          </View>
+        ) : null}
+
+        {/* Entry points to complete journeys */}
+        <SectionCard
+          title="Serviços para cada ocasião"
+          subtitle="Jornadas demonstrativas completas"
+          icon="eventos"
+        >
+          <View style={styles.journeyGrid}>
+            {[
+              { label: 'DuChef Agora', desc: 'Contratação imediata', icon: 'cozinha' as const, route: '/agora' },
+              { label: 'Eventos & Equipes', desc: 'Monte uma equipe', icon: 'garcom' as const, route: '/events' },
+              { label: 'Família & Chef fixo', desc: 'Recorrência semanal', icon: 'familia' as const, route: '/family' },
+              { label: 'Sacola & Delivery', desc: 'Pratos para entrega', icon: 'delivery' as const, route: '/cart' },
+              { label: 'Benefícios', desc: 'Cupons e fidelidade', icon: 'fidelidade' as const, route: '/benefits' },
+              { label: 'Central Demo', desc: 'Todos os cenários', icon: 'ia' as const, route: '/demo-center' },
+            ].map((item) => (
+              <Pressable
+                key={item.route}
+                onPress={() => router.push(item.route as never)}
+                style={[styles.journeyCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}
+              >
+                <SemanticIcon name={item.icon} size={22} color={palette.primary} />
+                <Text style={[styles.journeyTitle, { color: palette.text }]}>{item.label}</Text>
+                <Text style={[styles.journeyDesc, { color: palette.textMuted }]}>{item.desc}</Text>
+              </Pressable>
+            ))}
+          </View>
+        </SectionCard>
+      </ScreenScroll>
 
       {/* Location Modal */}
       <Modal
@@ -307,12 +561,7 @@ export default function ClientHomeScreen() {
         onRequestClose={() => setLocationModal(false)}
       >
         <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
-          <View
-            style={[
-              styles.modalSheet,
-              { backgroundColor: palette.surface, borderColor: palette.border },
-            ]}
-          >
+          <View style={[styles.modalSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: palette.text }]}>
                 Onde será o atendimento?
@@ -366,20 +615,84 @@ export default function ClientHomeScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Notifications Modal */}
+      <Modal
+        visible={notificationsModal}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNotificationsModal(false)}
+      >
+        <View style={[styles.modalBackdrop, { backgroundColor: palette.overlay }]}>
+          <View style={[styles.modalSheet, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: palette.text }]}>Notificações</Text>
+              <Pressable onPress={() => setNotificationsModal(false)} hitSlop={8}>
+                <Ionicons name="close" size={22} color={palette.textSecondary} />
+              </Pressable>
+            </View>
+            <ScrollView style={{ maxHeight: 380 }} contentContainerStyle={{ gap: 8 }}>
+              {clientNotifications.length === 0 ? (
+                <Text style={[styles.locSub, { color: palette.textMuted }]}>
+                  Nenhuma notificação na demonstração.
+                </Text>
+              ) : (
+                clientNotifications.map((n) => (
+                  <Pressable
+                    key={n.id}
+                    onPress={() => {
+                      setNotificationsModal(false);
+                      if (n.route) router.push(n.route as never);
+                    }}
+                    style={[
+                      styles.notificationRow,
+                      {
+                        backgroundColor: n.read ? palette.surfaceSecondary : palette.primarySoft,
+                        borderColor: palette.border,
+                      },
+                    ]}
+                  >
+                    <Ionicons
+                      name={n.read ? 'notifications-outline' : 'notifications'}
+                      size={17}
+                      color={palette.primary}
+                    />
+                    <View style={{ flex: 1 }}>
+                      <Text style={[styles.notificationTitle, { color: palette.text }]}>{n.title}</Text>
+                      <Text style={[styles.locSub, { color: palette.textSecondary }]} numberOfLines={2}>
+                        {n.body}
+                      </Text>
+                      <Text style={[styles.locSub, { color: palette.textMuted }]}>{n.time}</Text>
+                    </View>
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
+            <Button
+              label="Marcar todas como lidas"
+              variant="outline"
+              size="sm"
+              onPress={() => {
+                markAllNotificationsRead();
+                showToast('Notificações lidas', 'Todas foram marcadas como lidas.', 'info');
+              }}
+            />
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  scroll: { paddingHorizontal: 18, alignItems: 'center' },
-  container: { width: '100%', maxWidth: 960, gap: 24 },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 10,
+    flexWrap: 'wrap',
   },
+  brandRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
   locationBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -387,16 +700,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: Radii.pill,
-    maxWidth: '75%',
   },
-  locationTxt: { fontFamily: Fonts.semiBold, fontSize: 13.5 },
+  locationTxt: { fontFamily: Fonts.semiBold, fontSize: 13, maxWidth: 190 },
+  actionsRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  iconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: 2,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  badgeTxt: { color: '#FFFFFF', fontFamily: Fonts.bold, fontSize: 9.5 },
   demoBtn: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
     borderRadius: Radii.pill,
     borderWidth: 1,
   },
-  demoBtnTxt: { fontFamily: Fonts.medium, fontSize: 13 },
+  demoBtnTxt: { fontFamily: Fonts.medium, fontSize: 12.5 },
+  heroBlock: { gap: 12 },
   mainQuestion: {
     fontFamily: Fonts.bold,
     fontSize: 27,
@@ -432,29 +769,65 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.semiBold,
     fontSize: 13.5,
   },
+  activeOrderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 12,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+  },
+  activeIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  activeTitle: { fontFamily: Fonts.semiBold, fontSize: 14 },
+  activeSub: { fontFamily: Fonts.regular, fontSize: 12.5, marginTop: 1 },
   horizontalList: {
     gap: 14,
     paddingRight: 16,
   },
   catTile: {
-    width: 132,
-    padding: 12,
+    padding: 11,
     borderRadius: Radii.md,
     borderWidth: 1,
-    gap: 10,
+    gap: 8,
+    minHeight: 104,
   },
+  catTilePhone: { width: 124 },
   catIconBox: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: 10,
     alignItems: 'center',
     justifyContent: 'center',
   },
   catLabel: {
     fontFamily: Fonts.semiBold,
-    fontSize: 13.5,
-    lineHeight: 17,
+    fontSize: 12.5,
+    lineHeight: 16,
   },
+  offerCard: {
+    width: 260,
+    flexDirection: 'row',
+    gap: 10,
+    padding: 12,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+  },
+  offerIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  offerCode: { fontFamily: Fonts.bold, fontSize: 14, letterSpacing: 0.4 },
+  offerDesc: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+  offerMin: { fontFamily: Fonts.regular, fontSize: 11.5, marginTop: 2 },
   expCard: {
     width: 240,
     borderRadius: Radii.lg,
@@ -466,6 +839,17 @@ const styles = StyleSheet.create({
   expTitle: { fontFamily: Fonts.bold, fontSize: 15.5, lineHeight: 20 },
   expSub: { fontFamily: Fonts.regular, fontSize: 13 },
   expPrice: { fontFamily: Fonts.bold, fontSize: 14.5, marginTop: 4 },
+  journeyGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  journeyCard: {
+    flexGrow: 1,
+    flexBasis: 150,
+    padding: 12,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+    gap: 4,
+  },
+  journeyTitle: { fontFamily: Fonts.semiBold, fontSize: 13.5 },
+  journeyDesc: { fontFamily: Fonts.regular, fontSize: 12 },
   modalBackdrop: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 20 },
   modalSheet: { width: '100%', maxWidth: 440, borderRadius: Radii.xl, borderWidth: 1, padding: 20, gap: 14 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
@@ -473,4 +857,12 @@ const styles = StyleSheet.create({
   locOption: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: Radii.md, borderWidth: 1 },
   locTitle: { fontFamily: Fonts.semiBold, fontSize: 14.5 },
   locSub: { fontFamily: Fonts.regular, fontSize: 13 },
+  notificationRow: {
+    flexDirection: 'row',
+    gap: 9,
+    padding: 11,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  notificationTitle: { fontFamily: Fonts.semiBold, fontSize: 13.5 },
 });

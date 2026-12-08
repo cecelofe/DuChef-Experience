@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useResponsive } from '@/src/hooks/useResponsive';
 import {
   Button,
   Chip,
@@ -61,6 +62,7 @@ export default function BookingFourStepWizard() {
   }>();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const { isDesktop } = useResponsive();
   const {
     palette,
     chefs,
@@ -325,7 +327,7 @@ export default function BookingFourStepWizard() {
           },
         ]}
       >
-        <View style={styles.headerInner}>
+        <View style={[styles.headerInner, isDesktop && styles.headerInnerWide]}>
           <View style={styles.headerRow}>
             <Pressable
               onPress={() => {
@@ -365,7 +367,8 @@ export default function BookingFourStepWizard() {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.container}>
+        <View style={[styles.container, isDesktop && styles.containerWide]}>
+          <View style={styles.mainColumn}>
           {bookingError ? (
             <View style={{ marginBottom: 14 }}>
               <ErrorBanner title="Verifique os dados da reserva" message={bookingError} />
@@ -386,7 +389,7 @@ export default function BookingFourStepWizard() {
               <View style={styles.gap10}>
                 <Text style={[styles.secTitle, { color: palette.text }]}>Chef selecionado</Text>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-                  {approvedChefs.map((c) => {
+                  {approvedChefs.slice(0, 12).map((c) => {
                     const active = c.id === chef.id;
                     return (
                       <Pressable
@@ -995,6 +998,85 @@ export default function BookingFourStepWizard() {
               </View>
             </View>
           ) : null}
+          </View>
+
+          {isDesktop && !confirmedBooking ? (
+            <View style={styles.asideColumn}>
+              <View
+                style={[
+                  styles.summaryBox,
+                  { backgroundColor: palette.surface, borderColor: palette.border },
+                ]}
+              >
+                <Text style={[styles.secTitle, { color: palette.text }]}>Resumo do pedido</Text>
+                <View style={styles.row}>
+                  <CleanImage uri={chef.avatar} style={styles.chefThumb} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={[styles.optTitle, { color: palette.text }]} numberOfLines={1}>
+                      {chef.name}
+                    </Text>
+                    <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                      {selectedMenu.title}
+                    </Text>
+                  </View>
+                </View>
+                <View style={{ gap: 4 }}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>
+                    {formatDateBR(date)} às {time} · {guests} convidados
+                  </Text>
+                  <Text style={[styles.optDesc, { color: palette.textMuted }]}>
+                    {getModalityRule(modalityId).label} · {modRule.flowKind === 'entrega' ? 'Entrega' : 'Presencial'}
+                  </Text>
+                </View>
+                <Divider />
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Subtotal</Text>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>
+                    {formatBRL(pricing.subtotalBeforeFee)}
+                  </Text>
+                </View>
+                <View style={styles.rowBetween}>
+                  <Text style={[styles.optDesc, { color: palette.textSecondary }]}>Taxa de serviço</Text>
+                  <Text style={[styles.optTitle, { color: palette.text }]}>
+                    {formatBRL(pricing.platformFee)}
+                  </Text>
+                </View>
+                {pricing.discountAmount > 0 ? (
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.optDesc, { color: palette.success }]}>Desconto</Text>
+                    <Text style={[styles.optTitle, { color: palette.success }]}>
+                      -{formatBRL(pricing.discountAmount)}
+                    </Text>
+                  </View>
+                ) : null}
+                <View style={[styles.totalRow, { borderTopColor: palette.border }]}>
+                  <Text style={[styles.totalLbl, { color: palette.text }]}>Total estimado</Text>
+                  <Text style={[styles.totalVal, { color: palette.primary }]}>
+                    {formatBRL(pricing.totalPrice)}
+                  </Text>
+                </View>
+                <Text style={[styles.optDesc, { color: palette.textMuted }]}>
+                  Pagamento apenas simulado após o aceite do chef. Valores em centavos inteiros.
+                </Text>
+                {step < 3 ? (
+                  <Button
+                    label="Avançar etapa"
+                    iconRight="arrow-forward"
+                    onPress={() => setStep((s) => s + 1)}
+                    fullWidth
+                  />
+                ) : (
+                  <Button
+                    label={submitting ? 'Enviando...' : 'Confirmar envio'}
+                    icon="send-outline"
+                    disabled={submitting}
+                    onPress={handleConfirmBooking}
+                    fullWidth
+                  />
+                )}
+              </View>
+            </View>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -1035,6 +1117,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { borderBottomWidth: 1, paddingHorizontal: 16, paddingBottom: 12, alignItems: 'center' },
   headerInner: { width: '100%', maxWidth: 820, gap: 12 },
+  headerInnerWide: { maxWidth: 1180 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   backBtn: { padding: 6 },
   headerTitle: { fontFamily: Fonts.bold, fontSize: 19 },
@@ -1043,6 +1126,14 @@ const styles = StyleSheet.create({
   progressBar: { flex: 1, height: 4, borderRadius: 4 },
   scroll: { padding: 18, paddingBottom: 110, alignItems: 'center' },
   container: { width: '100%', maxWidth: 820 },
+  containerWide: {
+    maxWidth: 1180,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 24,
+  },
+  mainColumn: { flex: 1, minWidth: 0 },
+  asideColumn: { width: 320, flexShrink: 0 },
   gap20: { gap: 20 },
   gap10: { gap: 10 },
   gap8: { gap: 8 },
