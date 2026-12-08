@@ -1,6 +1,7 @@
 import { Review } from '@/src/types/duchef';
 import { getRelativeIsoDate } from '@/src/utils/dates';
 import { CHEFS } from './chefs';
+import { GENERATED_REVIEWS } from './generated';
 
 const AUTHOR_NAMES = [
   'Mariana Costa', 'Eduardo Almeida', 'Fernanda Lemos', 'Ricardo Neves', 'Juliana Prado',
@@ -31,8 +32,8 @@ const TAG_SETS = [
   ['Custo-benefício', 'Pontualidade'],
 ];
 
-// 52 realistic Portuguese reviews across the 30 chefs
-export const INITIAL_REVIEWS: Review[] = AUTHOR_NAMES.map((authorName, i) => {
+// 52 curated reviews + 750 deterministic synthetic reviews (802 total).
+const BASE_REVIEWS: Review[] = AUTHOR_NAMES.map((authorName, i) => {
   const chef = CHEFS[i % 27];
   return {
     id: `rev-${String(i + 1).padStart(2, '0')}`,
@@ -47,3 +48,5 @@ export const INITIAL_REVIEWS: Review[] = AUTHOR_NAMES.map((authorName, i) => {
     visible: true,
   };
 });
+
+export const INITIAL_REVIEWS: Review[] = [...BASE_REVIEWS, ...GENERATED_REVIEWS];

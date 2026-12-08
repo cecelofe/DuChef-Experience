@@ -763,6 +763,51 @@ export function applyUpsertVerificationProfile(
   };
 }
 
+/**
+ * Privacy retention sweep for DuChef Live sessions. Coordinates are scrubbed once
+ * the retention window elapses; old ended sessions are pruned without touching
+ * bookings or financial records.
+ */
+export function purgeExpiredLiveSessions(
+  state: PersistedState,
+  nowMs: number = Date.now()
+): PersistedState {
+  let changed = false;
+  const scrubbed = state.liveSessions.map((session) => {
+    const expiresAt = new Date(session.retentionExpiresAt).getTime();
+    if (!Number.isFinite(expiresAt) || expiresAt >= nowMs || session.retentionScrubbed) {
+      return session;
+    }
+    changed = true;
+    const emptyCoordinate = {
+      latitude: 0,
+      longitude: 0,
+      timestamp: 0,
+      source: session.mode,
+    };
+    return {
+      ...session,
+      status: 'encerrada' as const,
+      connectionState: 'offline' as const,
+      retentionScrubbed: true,
+      gpsAwaitingFirstFix: false,
+      origin: emptyCoordinate,
+      destination: emptyCoordinate,
+      currentPosition: emptyCoordinate,
+      routeWaypoints: [],
+      destinationLabel: 'Dados de localização removidos por retenção (demo).',
+    };
+  });
+  const active = scrubbed.filter((s) => s.status === 'ativa');
+  const ended = scrubbed
+    .filter((s) => s.status !== 'ativa')
+    .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''))
+    .slice(0, 20);
+  const liveSessions = [...active, ...ended];
+  if (!changed && liveSessions.length === state.liveSessions.length) return state;
+  return { ...state, liveSessions };
+}
+
 export function applyAnonymizeUserAccount(
   state: PersistedState
 ): { state: PersistedState; feedback: ActionFeedback } {

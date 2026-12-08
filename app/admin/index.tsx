@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -95,8 +95,19 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
   { id: 'settings', label: 'Configurações', icon: 'settings-outline' },
 ];
 
+/** Grouped navigation keeps the 22 modules scannable instead of one long list. */
+const MODULE_GROUPS: { label: string; ids: AdminModule[] }[] = [
+  { label: 'Operação', ids: ['overview', 'bookings', 'deliveries', 'live_map', 'services'] },
+  { label: 'Marketplace', ids: ['clients', 'chefs', 'verification', 'categories', 'reviews', 'coupons'] },
+  { label: 'Gestão de valores', ids: ['finance', 'commissions', 'payouts', 'cancellations', 'refunds'] },
+  { label: 'Atendimento', ids: ['support', 'reports', 'disputes'] },
+  { label: 'Conformidade', ids: ['audit', 'security'] },
+  { label: 'Plataforma', ids: ['settings'] },
+];
+
 export default function AdminSaaSScreen() {
   const router = useRouter();
+  const params = useLocalSearchParams<{ module?: string }>();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const isDesktop = width >= 960;
@@ -156,7 +167,11 @@ export default function AdminSaaSScreen() {
     [bookings]
   );
 
-  const [mod, setMod] = useState<AdminModule>('overview');
+  // Deep links from the Demo Center select the initial module; sidebar clicks
+  // then control local navigation without an effect that re-renders state.
+  const initialModule: AdminModule =
+    (MODULES.find((m) => m.id === params.module)?.id ?? 'overview') as AdminModule;
+  const [mod, setMod] = useState<AdminModule>(initialModule);
   const [search, setSearch] = useState('');
   const [clientStatusFilter, setClientStatusFilter] = useState<'all' | 'ativo' | 'inativo'>('all');
   const [chefStatusFilter, setChefStatusFilter] = useState<'all' | 'approved' | 'pending' | 'suspended'>('all');
@@ -221,46 +236,53 @@ export default function AdminSaaSScreen() {
               <Text style={[styles.saasTag, { color: palette.textMuted }]}>ADMIN SAAS · DEMO</Text>
             </View>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 10, gap: 2 }}>
-              {visibleModules.map((m) => {
-                const active = mod === m.id;
-                const badge =
-                  m.id === 'verification'
-                    ? pendingChefs.length
-                    : m.id === 'support'
-                      ? supportTickets.filter((t) => t.status === 'aberto').length
-                      : m.id === 'live_map'
-                        ? activeLiveSessions.length
-                        : m.id === 'security'
-                          ? safetyIncidents.filter((i) => i.status !== 'resolvido').length
-                          : 0;
+              {MODULE_GROUPS.map((group) => {
+                const groupModules = group.ids
+                  .map((id) => visibleModules.find((m) => m.id === id))
+                  .filter((m): m is (typeof MODULES)[number] => Boolean(m));
+                if (groupModules.length === 0) return null;
                 return (
-                  <Pressable
-                    key={m.id}
-                    onPress={() => {
-                      setMod(m.id);
-                      setSearch('');
-                    }}
-                    style={[
-                      styles.sideItem,
-                      active && { backgroundColor: palette.primarySoft },
-                    ]}
-                  >
-                    <Ionicons
-                      name={m.icon}
-                      size={17}
-                      color={active ? palette.primary : palette.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.sideTxt,
-                        { color: active ? palette.primary : palette.text },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {m.label}
+                  <View key={group.label} style={{ gap: 2 }}>
+                    <Text style={[styles.groupLabel, { color: palette.textMuted }]}>
+                      {group.label}
                     </Text>
-                    {badge > 0 ? <StatusPill label={String(badge)} tone="warning" /> : null}
-                  </Pressable>
+                    {groupModules.map((m) => {
+                      const active = mod === m.id;
+                      const badge =
+                        m.id === 'verification'
+                          ? pendingChefs.length
+                          : m.id === 'support'
+                            ? supportTickets.filter((t) => t.status === 'aberto').length
+                            : m.id === 'live_map'
+                              ? activeLiveSessions.length
+                              : m.id === 'security'
+                                ? safetyIncidents.filter((i) => i.status !== 'resolvido').length
+                                : 0;
+                      return (
+                        <Pressable
+                          key={m.id}
+                          onPress={() => {
+                            setMod(m.id);
+                            setSearch('');
+                          }}
+                          style={[styles.sideItem, active && { backgroundColor: palette.primarySoft }]}
+                        >
+                          <Ionicons
+                            name={m.icon}
+                            size={17}
+                            color={active ? palette.primary : palette.textSecondary}
+                          />
+                          <Text
+                            style={[styles.sideTxt, { color: active ? palette.primary : palette.text }]}
+                            numberOfLines={1}
+                          >
+                            {m.label}
+                          </Text>
+                          {badge > 0 ? <StatusPill label={String(badge)} tone="warning" /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 );
               })}
             </ScrollView>
@@ -331,7 +353,13 @@ export default function AdminSaaSScreen() {
                     selected={activeAdminRole === r.id}
                     onPress={() => {
                       updatePlatformSettings({ activeAdminRole: r.id });
-                      if (!canAdminAccessModule(r.id, mod)) {
+                      // Selecting a role also opens its most representative module,
+                      // so the intent is honored regardless of entry point.
+                      if (r.id === 'financeiro') {
+                        setMod('finance');
+                      } else if (r.id === 'operacoes') {
+                        setMod('overview');
+                      } else if (!canAdminAccessModule(r.id, mod)) {
                         setMod('overview');
                       }
                     }}
@@ -1275,6 +1303,15 @@ const styles = StyleSheet.create({
   saasTag: { fontFamily: Fonts.bold, fontSize: 11, letterSpacing: 0.8, marginTop: 8 },
   sideItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 10, borderRadius: Radii.md },
   sideTxt: { fontFamily: Fonts.medium, fontSize: 14, flex: 1 },
+  groupLabel: {
+    fontFamily: Fonts.bold,
+    fontSize: 10.5,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 4,
+  },
   topBar: { borderBottomWidth: 1, paddingHorizontal: 20, paddingBottom: 12 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   topTitle: { fontFamily: Fonts.bold, fontSize: 22 },

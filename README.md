@@ -1,56 +1,99 @@
-# DuChef V2 — Clean Experience
+# DuChef V3.5 — Complete Experience 360
 
-> **Seu chef, do seu jeito.**  
-> Aplicativo DuChef (React Native, Expo, TypeScript, Expo Router) — branch `main` atualizada com a **V2 (Clean Experience)** (`27bb009`), V1 preservada na tag `backup/v1-2026-12-01` (`3ea593d`) e V2 preservada na tag `backup/v2-2026-12-01`.
+> **Seu chef, do seu jeito.**
+> Aplicativo demonstrativo DuChef em React Native + Expo Router + TypeScript, com jornadas completas de Cliente, Profissional, Administrador e Central de Demonstração.
 
-### Branches e Tags do Repositório
-- `main`: Versão V2 Clean Experience publicada via Pull Request #1 (`27bb009`).
-- `backup/v1-2026-12-01`: Snapshot histórico imutável da V1 (`3ea593d`).
-- `backup/v2-2026-12-01`: Snapshot histórico imutável da V2 antes dos aprimoramentos da V2.1 (`27bb009`).
-- `feature/duchef-v2-1-quality-experience`: Evolução **V2.1 | UX, Quality & Trust** (auditoria, finanças em centavos, fluxo rigoroso de reservas e testes automatizados).
+**Branch desta entrega:** `feature/duchef-v3-5-complete-experience`
+**Base certificada:** V3 `4ca8dc2` (PR #3 preservado)
+**Documentação completa:** [`docs/complete-experience-v3-5/`](./docs/complete-experience-v3-5/)
 
 ---
 
-## Novidades da V2
+## Destaques da V3.5
 
-- **Design Clean Experience:** fundo branco (`#FFFFFF`), áreas secundárias em cinza suave (`#F6F7F8`), tipografia única `Plus Jakarta Sans` e cor de destaque única em verde moderno (`#166534`), com modo escuro opcional.
-- **Nova Identidade Visual da Marca:** símbolo SVG original, logotipos claro/escuro, ícones iOS/Android, splash screen e guia em [`docs/marca/GUIA_DE_MARCA.md`](./docs/marca/GUIA_DE_MARCA.md).
-- **Navegação intuitiva em 5 abas (Cliente):** `Início`, `Explorar`, `Reservas`, `Mensagens`, `Perfil`.
-- **Contratação simplificada em 4 etapas:** `1. Sua experiência` → `2. Cardápio` → `3. Revisão` → `4. Confirmação`.
-- **Encontrar meu chef:** busca natural (*"Quero um churrasqueiro para 15 pessoas no domingo."*) e modo guiado por 4 perguntas curtas com resultados visuais.
-- **DuChef Pro enxuto:** `Hoje` (foco operacional), `Agenda`, `Serviços` (menu contextual com cardápios, preços, propostas, compras, margem e assistente), `Mensagens` e `Perfil`.
-- **Admin SaaS Web:** 15 módulos organizados em layout limpo com busca, filtros, verificação de chefs, financeiro, comissões, repasses demonstrativos, cupons, suporte, denúncias e disputas.
-- **Base demonstrativa expandida:** 30 chefs, 60 pratos, 20 experiências, 15 categorias, 52 avaliações, 21 reservas, 15 conversas, 12 propostas comerciais e 3 planos profissionais.
+- **Design System centralizado**: tokens de cor/tipografia/espaçamento/breakpoints, `useResponsive`, `ScreenScroll`, `PageHeader`, `ResponsiveGrid`, `SectionCard`, `StatTile`, `TwoColumn`.
+- **Responsividade real**: tabs laterais no desktop, grids 1–4 colunas, rail de filtros, checkout com resumo lateral e matriz E2E de 320 px a 1920 px sem overflow horizontal.
+- **Iconografia semântica gastronômica**: catálogo com 9 SVGs originais + mapeamentos consistentes; 36 categorias mapeadas.
+- **Home marketplace**: pedidos ativos, categorias, ofertas, recomendados, próximos, experiências, contratar novamente e atalhos de jornadas.
+- **Explorar completo**: busca com histórico/sugestões, cidade, distância, preço, avaliação, capacidade, restrições, disponibilidade, favoritos, ordenação, comparação, lista/mapa e paginação.
+- **Perfil do chef com abas** (Sobre, Cardápios & pratos, Avaliações, Políticas), portfólio com adição à sacola e compartilhamento.
+- **Sacola e checkout demo** com itens, quantidades, entrega/retirada, agendamento, cupom, taxas em centavos, pagamento simulado e histórico.
+- **Demo Center com 42 cenários**, troca de perfil, simulação de rede e reset seguro.
+- **DuChef Agora**, **Eventos & Equipes**, **Empresas**, **Família/Chef fixo** e **Benefícios**.
+- **Modo Cozinha** com etapas, timers simultâneos, checklist de segurança alimentar e voz demonstrativa.
+- **Admin 360** com 22 módulos em 6 grupos e RBAC simulado.
+- **DuChef Live corrigido**: GPS real não exibe âncoras ilustrativas como posição real, validação de coordenadas, relay opcional com tokens separados, proteção contra sobrescrita e retenção.
+- **Providers tipados** (`Auth`, `Payment`, `Map`, `Location`, `Realtime`, `Notification`, `Storage`, `AI`, `Data`) prontos para integração real.
+- **Dados sintéticos determinísticos**: 150 chefs (138 aprovados), 540 pratos, 180 cardápios, 80 experiências, 36 categorias, 802 avaliações, 301 reservas (125 entregas), 150 propostas, 100 conversas, 50 cupons, 108 repasses, 50 chamados, 25 disputas, 40 recorrências, 25 empresas, 40 eventos e 30 equipes.
 
 ---
 
 ## Como executar
 
 ```bash
-cd ~/Downloads/DuChef-V2
+cd ~/Downloads/DuChef-V3.5
 npm install
 
-# Web (navegador)
-npm run web
-
-# iOS Simulator / Android / Expo Go
-npm run ios
-npm run android
-npm start
+npm run web        # desenvolvimento web
+npm start          # Metro
+npm run ios        # simulador iOS (se toolchain disponível)
+npm run android    # emulador Android (se toolchain disponível)
 ```
 
-### Validação técnica
+### Validação
+
 ```bash
 npm run typecheck
 npm run lint
 npm test
 npx expo export --platform web
+npx playwright test
 ```
+
+### Portas
+
+- Metro/Expo: `8081`
+- E2E web: `8090`
+- Relay DuChef Live opcional: `8091`
+
+### Relay opcional
+
+```bash
+node server/duchef-live-relay.mjs
+EXPO_PUBLIC_DUCHEF_LIVE_RELAY=http://127.0.0.1:8091 npx expo start --web
+```
+
+Sem a variável, o app permanece local e informa que o relay não está configurado.
+
+### Providers reais
+
+O padrão é `demo`. `EXPO_PUBLIC_DUCHEF_PROVIDER=api` seleciona os contratos reais, que falham explicitamente nesta entrega porque nenhum backend está conectado.
 
 ---
 
-## Documentação e Comparativo
+## Limites do ambiente demonstrativo
 
-- **Guia da Marca & Ativos:** [`docs/marca/GUIA_DE_MARCA.md`](./docs/marca/GUIA_DE_MARCA.md)
-- **Comparativo V1 vs V2 (com screenshots):** [`docs/comparativo-v1-v2/COMPARATIVO_V1_V2.md`](./docs/comparativo-v1-v2/COMPARATIVO_V1_V2.md)
-- **Relatório Final da V2:** [`RELATORIO_FINAL_V2.md`](./RELATORIO_FINAL_V2.md)
+- Nenhum pagamento, saque, repasse ou cobrança real.
+- Nenhum banco de produção, RLS efetiva ou autenticação real.
+- Nenhum dado pessoal/documento real; endereços e nomes são sintéticos.
+- Mapas são ilustrativos; GPS real exige autorização em primeiro plano e dispositivo compatível.
+- QR Code, análise de imagens, voz e PDF são demonstrativos e identificados como tal.
+- Nenhuma alegação de conformidade jurídica integral.
+
+---
+
+## Histórico de versões
+
+- `duchef-v2.2-demo-certified` — V2.2 certificada.
+- `feature/duchef-v3-smart-marketplace-360` — V3 (`4ca8dc2`, PR #3 aberto).
+- `feature/duchef-v3-5-complete-experience` — V3.5 (esta entrega).
+
+## Documentação
+
+- [Progresso](./docs/complete-experience-v3-5/PROGRESSO.md)
+- [Auditoria inicial](./docs/complete-experience-v3-5/AUDITORIA_INICIAL.md)
+- [Arquitetura](./docs/complete-experience-v3-5/ARQUITETURA.md)
+- [Design System](./docs/complete-experience-v3-5/DESIGN_SYSTEM.md)
+- [Catálogo de demos](./docs/complete-experience-v3-5/CATALOGO_DEMOS.md)
+- [Relatório de testes](./docs/complete-experience-v3-5/RELATORIO_DE_TESTES.md)
+- [Relatório final](./docs/complete-experience-v3-5/RELATORIO_FINAL.md)

@@ -2,6 +2,12 @@ import { CATEGORIES } from '@/src/data/categories';
 import { CHEFS } from '@/src/data/chefs';
 import { DISHES } from '@/src/data/dishes';
 import { EXPERIENCES } from '@/src/data/experiences';
+import {
+  GENERATED_DATASET_SUMMARY,
+  SYNTHETIC_COMPANIES,
+  SYNTHETIC_EVENTS,
+  SYNTHETIC_TEAMS,
+} from '@/src/data/generated';
 import { INITIAL_REVIEWS } from '@/src/data/reviews';
 import {
   INITIAL_ADMIN_CLIENTS,
@@ -67,10 +73,24 @@ import {
   applyUpdateRecurringPlanStatus,
   applyVerifyBookingConfirmationCode,
   PersistedState,
+  purgeExpiredLiveSessions,
   verifyLedgerConsistency,
 } from '@/src/services/domainStore';
-import { isLocationStale, maskResidentialAddress } from '@/src/services/live/geo';
-import { canAccessLiveSession, canStartLiveTracking } from '@/src/services/live/liveSession';
+import {
+  isLocationStale,
+  maskResidentialAddress,
+  resolveIllustrativeDestination,
+  validateLiveCoordinate,
+} from '@/src/services/live/geo';
+import {
+  advanceDemoLiveSession,
+  canAccessLiveSession,
+  canStartLiveTracking,
+  createLiveSessionForBooking,
+  updateLiveSessionWithRealCoordinate,
+} from '@/src/services/live/liveSession';
+import { isLiveRelayConfigured } from '@/src/services/live/realtimeTransport';
+import { apiProviders, getProviders } from '@/src/providers';
 import { ALL_SERVICE_MODALITIES, getModalityRule } from '@/src/services/modalities';
 import {
   buildUserPersonalDataExport,
@@ -110,11 +130,10 @@ const assert = {
 };
 
 let passed = 0;
+const queuedTests: { name: string; fn: () => void | Promise<void> }[] = [];
 
-function test(name: string, fn: () => void) {
-  fn();
-  passed += 1;
-  console.log(`✔ ${name}`);
+function test(name: string, fn: () => void | Promise<void>) {
+  queuedTests.push({ name, fn });
 }
 
 test('Dataset & integridade referencial sem alegação falsa de verificação real', () => {
@@ -1248,4 +1267,183 @@ test('V3 Recorrências (validação por ocorrência), Food Safety, Compras, RBAC
   assert.ok(mealPlan.dietaryNote.includes('confirmação explícita'));
 });
 
-console.log(`\n✅ All ${passed} DuChef V3 Smart Marketplace 360 tests passed!`);
+test('V3.5 Dataset sintético ampliado, determinístico e referencialmente íntegro', () => {
+  assert.ok(CHEFS.length >= 150, `CHEFS=${CHEFS.length}`);
+  assert.ok(DISHES.length >= 500, `DISHES=${DISHES.length}`);
+  assert.ok(EXPERIENCES.length >= 80, `EXPERIENCES=${EXPERIENCES.length}`);
+  assert.ok(CATEGORIES.length >= 30, `CATEGORIES=${CATEGORIES.length}`);
+  assert.ok(INITIAL_REVIEWS.length >= 800, `REVIEWS=${INITIAL_REVIEWS.length}`);
+  assert.ok(INITIAL_BOOKINGS.length >= 200, `BOOKINGS=${INITIAL_BOOKINGS.length}`);
+  assert.ok(INITIAL_PROPOSALS.length >= 150, `PROPOSALS=${INITIAL_PROPOSALS.length}`);
+  assert.ok(INITIAL_CONVERSATIONS.length >= 100, `CONVERSATIONS=${INITIAL_CONVERSATIONS.length}`);
+  assert.ok(INITIAL_COUPONS.length >= 50, `COUPONS=${INITIAL_COUPONS.length}`);
+  assert.ok(INITIAL_PAYOUTS.length >= 100, `PAYOUTS=${INITIAL_PAYOUTS.length}`);
+  assert.ok(INITIAL_RECURRING_PLANS.length >= 40, `RECURRING=${INITIAL_RECURRING_PLANS.length}`);
+  assert.ok(INITIAL_SUPPORT_TICKETS.length >= 50, `TICKETS=${INITIAL_SUPPORT_TICKETS.length}`);
+  assert.ok(INITIAL_DISPUTES.length >= 25, `DISPUTES=${INITIAL_DISPUTES.length}`);
+  assert.equal(SYNTHETIC_COMPANIES.length, 25);
+  assert.equal(SYNTHETIC_EVENTS.length, 40);
+  assert.equal(SYNTHETIC_TEAMS.length, 30);
+  assert.ok(GENERATED_DATASET_SUMMARY.chefs >= 120);
+
+  const chefIds = new Set(CHEFS.map((c) => c.id));
+  assert.equal(chefIds.size, CHEFS.length, 'IDs de chef duplicados');
+  const dishIds = new Set(DISHES.map((d) => d.id));
+  assert.equal(dishIds.size, DISHES.length, 'IDs de prato duplicados');
+  const bookingCodes = new Set(INITIAL_BOOKINGS.map((b) => b.code));
+  assert.equal(bookingCodes.size, INITIAL_BOOKINGS.length, 'Códigos de reserva duplicados');
+
+  for (const chef of CHEFS) {
+    assert.ok(chef.credentials.some((c) => c.toLowerCase().includes('demonstrativo')));
+    assert.ok(chef.availableDates.every((iso) => !isIsoDateInPast(iso)));
+  }
+  for (const dish of DISHES) assert.ok(chefIds.has(dish.chefId));
+  for (const experience of EXPERIENCES) assert.ok(chefIds.has(experience.chefId));
+
+  const activeSlots = new Set<string>();
+  for (const booking of INITIAL_BOOKINGS) {
+    assert.ok(chefIds.has(booking.chefId));
+    if (booking.status !== 'cancelado') {
+      const key = `${booking.chefId}|${booking.date}`;
+      assert.ok(!activeSlots.has(key), `Sobreposição em ${key}`);
+      activeSlots.add(key);
+    }
+  }
+  for (const payout of INITIAL_PAYOUTS) {
+    const booking = INITIAL_BOOKINGS.find((b) => b.code === payout.bookingCode);
+    assert.ok(booking, `Repasse sem reserva ${payout.bookingCode}`);
+    if (booking) {
+      assert.equal(toCents(payout.netAmount), booking.chefNetPayoutCents);
+      assert.ok(booking.status !== 'cancelado');
+    }
+  }
+});
+
+test('V3.5 Live: validação de coordenadas, GPS real honesto e retenção', () => {
+  const now = Date.parse('2027-05-12T15:00:00Z');
+  const valid = validateLiveCoordinate(
+    { latitude: -23.5612, longitude: -46.6558, timestamp: now, accuracyMeters: 12, source: 'real_gps' },
+    now
+  );
+  assert.equal(valid.ok, true);
+  assert.equal(validateLiveCoordinate({ latitude: 91, longitude: 0, timestamp: now }, now).ok, false);
+  assert.equal(validateLiveCoordinate({ latitude: 0, longitude: 181, timestamp: now }, now).ok, false);
+  assert.equal(validateLiveCoordinate({ latitude: 0, longitude: 0, timestamp: now + 600_000 }, now).ok, false);
+  assert.equal(validateLiveCoordinate({ latitude: NaN, longitude: 0, timestamp: now }, now).ok, false);
+
+  const destA = resolveIllustrativeDestination('São Paulo', 'Rua Sintética, 100 · Jardins');
+  const destB = resolveIllustrativeDestination('São Paulo', 'Rua Sintética, 100 · Jardins');
+  assert.equal(destA.latitude, destB.latitude);
+  assert.equal(destA.longitude, destB.longitude);
+
+  const base = makeTestState();
+  const source = base.bookings.find((b) => b.status === 'concluido');
+  assert.ok(source);
+  if (!source) return;
+  const booking = { ...source, status: 'pago_simulado' as const, paymentStatus: 'simulado_pago' as const };
+  const chef = base.chefs.find((c) => c.id === booking.chefId);
+  const created = createLiveSessionForBooking({ booking, chef, mode: 'real_gps', nowMs: now });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const session = created.session;
+  assert.equal(session.gpsAwaitingFirstFix, true);
+  assert.equal(session.mapIllustrative, true);
+  assert.equal(session.connectionState, 'reconnecting');
+
+  const demoAttempt = advanceDemoLiveSession(session, 0.5, now + 1000);
+  assert.equal(demoAttempt.currentPosition.latitude, session.currentPosition.latitude);
+  assert.equal(demoAttempt.demoProgress, session.demoProgress);
+
+  const fixed = updateLiveSessionWithRealCoordinate(
+    session,
+    { latitude: -23.562, longitude: -46.656, timestamp: now + 2000, source: 'real_gps' },
+    now + 2000
+  );
+  assert.equal(fixed.gpsAwaitingFirstFix, false);
+  assert.equal(fixed.connectionState, 'connected');
+
+  const rejected = updateLiveSessionWithRealCoordinate(
+    fixed,
+    { latitude: 200, longitude: 0, timestamp: now + 3000, source: 'real_gps' },
+    now + 3000
+  );
+  assert.equal(rejected.connectionState, 'reconnecting');
+  assert.equal(rejected.currentPosition.latitude, fixed.currentPosition.latitude);
+
+  const expiredState: PersistedState = {
+    ...base,
+    liveSessions: [
+      { ...fixed, retentionExpiresAt: new Date(now - 1000).toISOString() },
+    ],
+  };
+  const purged = purgeExpiredLiveSessions(expiredState, now);
+  const purgedSession = purged.liveSessions[0];
+  assert.equal(purgedSession.retentionScrubbed, true);
+  assert.equal(purgedSession.status, 'encerrada');
+  assert.equal(purgedSession.currentPosition.latitude, 0);
+  assert.equal(purgedSession.routeWaypoints.length, 0);
+});
+
+test('V3.5 Providers demonstrativos: pagamento idempotente, IA e relay desligado', async () => {
+  const providers = getProviders();
+  assert.equal(providers.mode, 'demo');
+  assert.equal(apiProviders.mode, 'api');
+  assert.equal(isLiveRelayConfigured(), false);
+
+  const first = await providers.payment.authorize({
+    bookingId: 'bk-provider-test',
+    amountCents: 12555,
+    method: 'pix_simulado',
+    idempotencyKey: 'provider-idempotency-key-v35',
+  });
+  assert.equal(first.ok, true);
+  if (!first.ok || !first.data) throw new Error('Pagamento demo não autorizado');
+  assert.equal(first.data.status, 'simulated_paid');
+  assert.equal(first.data.amountCents, 12555);
+  assert.equal(first.data.demo, true);
+
+  const replay = await providers.payment.authorize({
+    bookingId: 'bk-provider-test',
+    amountCents: 12555,
+    method: 'pix_simulado',
+    idempotencyKey: 'provider-idempotency-key-v35',
+  });
+  assert.equal(replay.ok, true);
+  assert.equal(replay.data?.reference, first.data.reference);
+
+  const invalid = await providers.payment.authorize({
+    bookingId: 'bk-provider-test',
+    amountCents: 0,
+    method: 'pix_simulado',
+    idempotencyKey: 'invalid',
+  });
+  assert.equal(invalid.ok, false);
+
+  const refund = await providers.payment.refund(first.data.reference, 1000);
+  assert.equal(refund.ok, true);
+
+  const suggestions = await providers.ai.recommendChefs(
+    { city: 'São Paulo', budgetPerGuest: 180, guests: 6, restrictions: [] },
+    CHEFS
+  );
+  assert.equal(suggestions.ok, true);
+  assert.ok((suggestions.data?.length ?? 0) > 0);
+
+  const data = await providers.data.chefs.list();
+  assert.equal(data.ok, true);
+  assert.ok((data.data?.length ?? 0) >= 150);
+});
+
+async function runQueuedTests() {
+  for (const item of queuedTests) {
+    await item.fn();
+    passed += 1;
+    console.log(`✔ ${item.name}`);
+  }
+  console.log(`\n✅ All ${passed} DuChef V3.5 Complete Experience tests passed!`);
+}
+
+runQueuedTests().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});
