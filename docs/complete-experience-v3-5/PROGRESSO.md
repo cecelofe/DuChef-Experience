@@ -4,6 +4,8 @@
 **Worktree:** `~/Downloads/DuChef-V3.5`
 **Branch:** `feature/duchef-v3-5-complete-experience`
 **Base certificada:** `4ca8dc220c7fead83d33e3e1ec87327f4f0092c8` (V3 / PR #3)
+**SHA de certificação:** `82ac36d4d517e6b537b77c6c554f4b068edf6918`
+**Tag:** `duchef-v3.5-demo-certified`
 **Ambiente:** Expo SDK 58 · React Native 0.88 · React 19 · Expo Router 58 · Node 24
 
 ## Checkpoints

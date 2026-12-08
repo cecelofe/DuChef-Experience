@@ -4,7 +4,8 @@
 **Data:** 2026-12-08
 **Branch:** `feature/duchef-v3-5-complete-experience`
 **Base:** `4ca8dc220c7fead83d33e3e1ec87327f4f0092c8`
-**SHA final:** `<SHA_FINAL>`
+**SHA de certificação:** `82ac36d4d517e6b537b77c6c554f4b068edf6918`
+**Tag:** `duchef-v3.5-demo-certified`
 
 ---
 
