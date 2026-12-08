@@ -1,9 +1,9 @@
 {
   "expo": {
     "name": "DuChef",
-    "slug": "duchef-v2",
-    "version": "2.0.0",
-    "orientation": "portrait",
+    "slug": "duchef-experience",
+    "version": "3.5.0",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "duchef",
     "userInterfaceStyle": "automatic",

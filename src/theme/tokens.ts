@@ -102,13 +102,48 @@ export const Spacing = {
   xl: 20,
   xxl: 24,
   xxxl: 32,
+  huge: 48,
 };
+
+/** Single source of truth for adaptive layout across phone, tablet and desktop. */
+export const Breakpoints = {
+  xs: 0,
+  sm: 480,
+  md: 768,
+  lg: 1024,
+  xl: 1280,
+  xxl: 1536,
+} as const;
+
+export const Layout = {
+  maxContent: 1240,
+  maxNarrow: 760,
+  maxWide: 1440,
+  gutterPhone: 16,
+  gutterTablet: 24,
+  gutterDesktop: 32,
+  sidebarWidth: 224,
+  topBarHeight: 64,
+  minTouchTarget: 44,
+} as const;
+
+export const Typography = {
+  display: { fontSize: 34, lineHeight: 40, letterSpacing: -0.8 },
+  h1: { fontSize: 27, lineHeight: 33, letterSpacing: -0.5 },
+  h2: { fontSize: 21, lineHeight: 27, letterSpacing: -0.3 },
+  h3: { fontSize: 17, lineHeight: 23, letterSpacing: -0.2 },
+  body: { fontSize: 15, lineHeight: 22 },
+  bodySmall: { fontSize: 13.5, lineHeight: 19 },
+  caption: { fontSize: 12.5, lineHeight: 17 },
+  overline: { fontSize: 11.5, lineHeight: 15, letterSpacing: 0.9 },
+} as const;
 
 export const Radii = {
   sm: 8,
   md: 12,
   lg: 16,
   xl: 20,
+  xxl: 26,
   pill: 999,
 };
 
