@@ -2,6 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -185,6 +186,14 @@ export default function AdminSaaSScreen() {
   const { settingsVersions, saveSettingsVersion, logAdminAction, resetV4Data } = useDemoData();
 
   const activeAdminRole = platformSettings.activeAdminRole ?? 'super_admin';
+  const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+  const [moduleMenuOpen, setModuleMenuOpen] = useState(false);
+  const selectAdminRole = (roleId: AdminRole) => {
+    updatePlatformSettings({ activeAdminRole: roleId });
+    if (roleId === 'financeiro') setMod('finance');
+    else if (roleId === 'operacoes') setMod('overview');
+    else if (!canAdminAccessModule(roleId, mod)) setMod('overview');
+  };
   const visibleModules = useMemo(
     () => MODULES.filter((m) => canAdminAccessModule(activeAdminRole, m.id)),
     [activeAdminRole]
@@ -367,55 +376,42 @@ export default function AdminSaaSScreen() {
               </View>
             </View>
 
-            <View style={{ paddingTop: 10, gap: 8 }}>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={{ gap: 6, alignItems: 'center' }}
-              >
-                <Text style={[styles.sub, { color: palette.textMuted, marginRight: 4 }]}>
-                  Perfil RBAC (simulado):
-                </Text>
-                {ADMIN_ROLE_LABELS.map((r) => (
-                  <Chip
-                    key={r.id}
-                    label={r.label}
-                    selected={activeAdminRole === r.id}
-                    onPress={() => {
-                      updatePlatformSettings({ activeAdminRole: r.id });
-                      // Selecting a role also opens its most representative module,
-                      // so the intent is honored regardless of entry point.
-                      if (r.id === 'financeiro') {
-                        setMod('finance');
-                      } else if (r.id === 'operacoes') {
-                        setMod('overview');
-                      } else if (!canAdminAccessModule(r.id, mod)) {
-                        setMod('overview');
-                      }
-                    }}
-                  />
-                ))}
-              </ScrollView>
-
-              {!isDesktop ? (
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={{ gap: 8 }}
-                >
-                  {visibleModules.map((m) => (
-                    <Chip
-                      key={m.id}
-                      label={m.label}
-                      selected={mod === m.id}
-                      onPress={() => {
-                        setMod(m.id);
-                        setSearch('');
-                      }}
-                    />
+            <View style={{ paddingTop: 10 }}>
+              {isDesktop ? (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+                  <Text style={[styles.sub, { color: palette.textMuted, marginRight: 4 }]}>Perfil RBAC (simulado):</Text>
+                  {ADMIN_ROLE_LABELS.map((r) => (
+                    <Chip key={r.id} label={r.label} selected={activeAdminRole === r.id} onPress={() => selectAdminRole(r.id)} />
                   ))}
                 </ScrollView>
-              ) : null}
+              ) : (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <Pressable
+                    onPress={() => setRoleMenuOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Selecionar perfil RBAC"
+                    style={[styles.mobileMenuButton, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}
+                  >
+                    <Ionicons name="shield-checkmark-outline" size={16} color={palette.primary} />
+                    <Text style={[styles.mobileMenuText, { color: palette.text }]} numberOfLines={1}>
+                      {ADMIN_ROLE_LABELS.find((r) => r.id === activeAdminRole)?.label ?? 'Perfil'}
+                    </Text>
+                    <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
+                  </Pressable>
+                  <Pressable
+                    onPress={() => setModuleMenuOpen(true)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Abrir menu de módulos"
+                    style={[styles.mobileMenuButton, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border, flex: 1 }]}
+                  >
+                    <Ionicons name="grid-outline" size={16} color={palette.primary} />
+                    <Text style={[styles.mobileMenuText, { color: palette.text }]} numberOfLines={1}>
+                      {MODULES.find((m) => m.id === mod)?.label}
+                    </Text>
+                    <Ionicons name="chevron-down" size={14} color={palette.textMuted} />
+                  </Pressable>
+                </View>
+              )}
             </View>
           </View>
 
@@ -1282,6 +1278,72 @@ export default function AdminSaaSScreen() {
           </ScrollView>
         </View>
       </View>
+
+      <Modal visible={roleMenuOpen} transparent animationType="fade" onRequestClose={() => setRoleMenuOpen(false)}>
+        <View style={[styles.menuOverlay, { backgroundColor: palette.overlay }]}>
+          <Pressable style={[styles.menuSheet, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => undefined}>
+            <View style={styles.menuHeader}>
+              <View>
+                <Text style={[styles.menuTitle, { color: palette.text }]}>Perfil de acesso</Text>
+                <Text style={[styles.sub, { color: palette.textMuted }]}>RBAC simulado · demonstração</Text>
+              </View>
+              <Pressable onPress={() => setRoleMenuOpen(false)} accessibilityLabel="Fechar perfis" hitSlop={10}>
+                <Ionicons name="close" size={21} color={palette.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+              {ADMIN_ROLE_LABELS.map((role) => (
+                <Pressable
+                  key={role.id}
+                  onPress={() => { selectAdminRole(role.id); setRoleMenuOpen(false); }}
+                  style={[styles.menuItem, { borderBottomColor: palette.border }]}
+                >
+                  <Text style={[styles.menuItemText, { color: palette.text }]}>{role.label}</Text>
+                  {activeAdminRole === role.id ? <Ionicons name="checkmark-circle" size={20} color={palette.primary} /> : null}
+                </Pressable>
+              ))}
+            </ScrollView>
+          </Pressable>
+        </View>
+      </Modal>
+
+      <Modal visible={moduleMenuOpen} transparent animationType="fade" onRequestClose={() => setModuleMenuOpen(false)}>
+        <View style={[styles.menuOverlay, { backgroundColor: palette.overlay }]}>
+          <Pressable style={[styles.menuSheet, styles.menuSheetTall, { backgroundColor: palette.surface, borderColor: palette.border }]} onPress={() => undefined}>
+            <View style={styles.menuHeader}>
+              <View>
+                <Text style={[styles.menuTitle, { color: palette.text }]}>Módulos</Text>
+                <Text style={[styles.sub, { color: palette.textMuted }]}>Áreas disponíveis para este perfil</Text>
+              </View>
+              <Pressable onPress={() => setModuleMenuOpen(false)} accessibilityLabel="Fechar módulos" hitSlop={10}>
+                <Ionicons name="close" size={21} color={palette.text} />
+              </Pressable>
+            </View>
+            <ScrollView contentContainerStyle={{ paddingBottom: 24 }}>
+              {MODULE_GROUPS.map((group) => {
+                const items = visibleModules.filter((module) => group.ids.includes(module.id));
+                if (items.length === 0) return null;
+                return (
+                  <View key={group.label}>
+                    <Text style={[styles.groupLabel, { color: palette.textMuted }]}>{group.label}</Text>
+                    {items.map((module) => (
+                      <Pressable
+                        key={module.id}
+                        onPress={() => { setMod(module.id); setSearch(''); setModuleMenuOpen(false); }}
+                        style={[styles.menuItem, { borderBottomColor: palette.border }]}
+                      >
+                        <Ionicons name={module.icon} size={18} color={mod === module.id ? palette.primary : palette.textSecondary} />
+                        <Text style={[styles.menuItemText, { color: mod === module.id ? palette.primary : palette.text }]}>{module.label}</Text>
+                        {mod === module.id ? <Ionicons name="checkmark" size={18} color={palette.primary} /> : null}
+                      </Pressable>
+                    ))}
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </Pressable>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1308,6 +1370,15 @@ const styles = StyleSheet.create({
   topTitle: { fontFamily: Fonts.bold, fontSize: 22 },
   sub: { fontFamily: Fonts.regular, fontSize: 13.5, lineHeight: 19 },
   iconBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  mobileMenuButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 10, paddingVertical: 9, maxWidth: '48%' },
+  mobileMenuText: { fontFamily: Fonts.semiBold, fontSize: 12.5, flexShrink: 1 },
+  menuOverlay: { flex: 1, justifyContent: 'flex-end' },
+  menuSheet: { maxHeight: '72%', borderTopLeftRadius: Radii.xl, borderTopRightRadius: Radii.xl, borderWidth: 1, paddingHorizontal: 18, paddingTop: 16 },
+  menuSheetTall: { maxHeight: '86%' },
+  menuHeader: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 10, paddingBottom: 10 },
+  menuTitle: { fontFamily: Fonts.bold, fontSize: 20 },
+  menuItem: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, borderBottomWidth: 1 },
+  menuItemText: { fontFamily: Fonts.medium, fontSize: 14.5, flex: 1 },
   mainScroll: { padding: 20, paddingBottom: 40 },
   mainInner: { width: '100%', maxWidth: 1040, alignSelf: 'center' },
   gap16: { gap: 16 },

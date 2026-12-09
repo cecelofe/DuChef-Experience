@@ -38,7 +38,7 @@ const LIGHT: PremiumTheme = {
   primaryStrong: '#153B2C',
   primarySoft: '#E5EEE5',
   primaryText: '#FFFDF8',
-  gold: '#B5814C',
+  gold: '#8A5A2B',
   goldSoft: '#F1E4D2',
   border: 'rgba(17,23,19,0.09)',
   danger: '#B42318',

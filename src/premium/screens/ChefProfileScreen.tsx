@@ -128,9 +128,9 @@ export function PremiumChefProfileScreen() {
     <View style={{ flex: 1, backgroundColor: theme.background }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingBottom: 126 + insets.bottom }}
+        contentContainerStyle={{ paddingBottom: 146 + insets.bottom }}
       >
-        <View style={styles.hero}>
+        <View style={[styles.hero, { height: isDesktop ? 340 : 300 }]}>
           <CleanImage uri={chef.coverImage} style={StyleSheet.absoluteFill} label={chef.name} />
           <LinearGradient
             colors={['rgba(5,12,8,0.30)', 'rgba(5,12,8,0.02)', 'rgba(5,12,8,0.62)']}
@@ -394,7 +394,7 @@ function Policy({ theme, icon, title, body }: { theme: PremiumTheme; icon: keyof
 }
 
 const styles = StyleSheet.create({
-  hero: { height: 420, position: 'relative', overflow: 'hidden' },
+  hero: { position: 'relative', overflow: 'hidden' },
   heroTop: { position: 'absolute', top: 0, left: 16, right: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   heroBottom: { position: 'absolute', left: 20, right: 20, bottom: 22, gap: 5 },
   heroBadges: { flexDirection: 'row', gap: 7, marginBottom: 3 },

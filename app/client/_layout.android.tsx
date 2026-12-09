@@ -2,6 +2,7 @@ import { MaterialIcons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 import React from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { getPremiumTheme } from '@/src/premium/tokens';
 
@@ -29,15 +30,44 @@ export default function ClientAndroidTabsLayout() {
           borderTopWidth: 0,
           elevation: 12,
         },
-        tabBarItemStyle: { borderRadius: 18, marginHorizontal: 3 },
-        tabBarActiveBackgroundColor: theme.primarySoft,
+        tabBarItemStyle: { borderRadius: 18, marginHorizontal: 3, marginVertical: 5 },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({ color, size }) => <MaterialIcons name="home-filled" size={size} color={String(color)} /> }} />
-      <Tabs.Screen name="explore" options={{ title: 'Explorar', tabBarIcon: ({ color, size }) => <MaterialIcons name="search" size={size} color={String(color)} /> }} />
-      <Tabs.Screen name="bookings" options={{ title: 'Pedidos', tabBarIcon: ({ color, size }) => <MaterialIcons name="receipt-long" size={size} color={String(color)} /> }} />
-      <Tabs.Screen name="messages" options={{ title: 'Chat', tabBarBadge: unread > 0 ? unread : undefined, tabBarIcon: ({ color, size }) => <MaterialIcons name="chat-bubble" size={size} color={String(color)} /> }} />
-      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarIcon: ({ color, size }) => <MaterialIcons name="person" size={size} color={String(color)} /> }} />
+      <Tabs.Screen name="index" options={{ title: 'Início', tabBarIcon: ({ color, focused }) => (
+        <View style={[styles.androidIcon, focused && { backgroundColor: theme.primarySoft }]}>
+          <MaterialIcons name="home-filled" size={20} color={String(color)} />
+        </View>
+      ) }} />
+      <Tabs.Screen name="explore" options={{ title: 'Explorar', tabBarIcon: ({ color, focused }) => (
+        <View style={[styles.androidIcon, focused && { backgroundColor: theme.primarySoft }]}>
+          <MaterialIcons name="search" size={20} color={String(color)} />
+        </View>
+      ) }} />
+      <Tabs.Screen name="bookings" options={{ title: 'Pedidos', tabBarIcon: ({ color, focused }) => (
+        <View style={[styles.androidIcon, focused && { backgroundColor: theme.primarySoft }]}>
+          <MaterialIcons name="receipt-long" size={20} color={String(color)} />
+        </View>
+      ) }} />
+      <Tabs.Screen name="messages" options={{ title: 'Chat', tabBarBadge: unread > 0 ? unread : undefined, tabBarIcon: ({ color, focused }) => (
+        <View style={[styles.androidIcon, focused && { backgroundColor: theme.primarySoft }]}>
+          <MaterialIcons name="chat-bubble" size={20} color={String(color)} />
+        </View>
+      ) }} />
+      <Tabs.Screen name="profile" options={{ title: 'Perfil', tabBarIcon: ({ color, focused }) => (
+        <View style={[styles.androidIcon, focused && { backgroundColor: theme.primarySoft }]}>
+          <MaterialIcons name="person" size={20} color={String(color)} />
+        </View>
+      ) }} />
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  androidIcon: {
+    width: 44,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

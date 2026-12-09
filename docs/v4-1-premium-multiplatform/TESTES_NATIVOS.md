@@ -12,9 +12,13 @@
 
 ## Android
 
-- Bundle Android gerado: `4.4 MB` (Hermes bytecode).
-- `adb`/`emulator` não encontrados.
-- Nenhuma execução nativa Android; nenhuma aprovação Android declarada.
+- SDK encontrado em `/opt/homebrew/share/android-commandlinetools` e AVD `DuChef_API36`.
+- Executado no Android Emulator API 36 / Android 16, 1080×1920, Expo Go 58.
+- Entrada, Home, Explorar, Chef e Admin capturados nativamente.
+- TalkBack ativado: foco acessível verde visível na localização.
+- Fonte do sistema em 1,3× validada sem overflow horizontal.
+- Bundle Android Hermes também gerado (4,4 MB).
+- Hardware Samsung/Pixel físico não disponível; aprovação Android permanece pendente de aparelho real.
 
 ## iPad
 

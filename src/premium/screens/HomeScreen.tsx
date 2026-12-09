@@ -26,6 +26,17 @@ import {
 } from '../components';
 import { PremiumRadius, PremiumShadow, PremiumType } from '../tokens';
 
+const CATEGORY_ORDER = [
+  'chef-em-casa',
+  'churrasqueiro',
+  'refeicoes-da-semana',
+  'festas-e-eventos',
+  'jantar-romantico',
+  'confeitaria',
+  'alimentacao-saudavel',
+  'outros-servicos',
+];
+
 const CATEGORY_LABELS: Record<string, string> = {
   'chef-em-casa': 'Chefs',
   churrasqueiro: 'Churrasco',
@@ -37,6 +48,8 @@ const CATEGORY_LABELS: Record<string, string> = {
   'experiencias-culinarias': 'Experiências',
   'jantar-romantico': 'Romântico',
   'aulas-de-cozinha': 'Aulas',
+  'alimentacao-saudavel': 'Saudável',
+  'outros-servicos': 'Outros',
 };
 
 export function PremiumHomeScreen() {
@@ -63,9 +76,9 @@ export function PremiumHomeScreen() {
   const approvedChefs = useMemo(() => chefs.filter((chef) => chef.approvalStatus === 'approved'), [chefs]);
   const primaryCategories = useMemo(
     () =>
-      categories
-        .filter((category) => category.active && category.homePrimary)
-        .slice(0, 8)
+      CATEGORY_ORDER
+        .map((id) => categories.find((category) => category.id === id && category.active))
+        .filter((category): category is (typeof categories)[number] => Boolean(category))
         .map((category) => ({
           ...category,
           shortName:
@@ -128,7 +141,7 @@ export function PremiumHomeScreen() {
 
   return (
     <>
-      <PremiumScreen contentContainerStyle={{ gap: 24 }}>
+      <PremiumScreen contentContainerStyle={{ gap: 16 }}>
         <PremiumHeader
           location={`${userProfile.neighborhood}, ${userProfile.city}`}
           onLocation={() => setLocationOpen(true)}
@@ -138,7 +151,7 @@ export function PremiumHomeScreen() {
           notificationCount={unread}
         />
 
-        <Text style={[styles.attendance, { color: theme.textMuted }]}>
+        <Text maxFontSizeMultiplier={1.4} style={[styles.attendance, { color: theme.textMuted }]}>
           Atendendo {userProfile.neighborhood} e arredores
         </Text>
 
@@ -146,36 +159,10 @@ export function PremiumHomeScreen() {
           <Text style={[styles.greeting, { color: theme.gold }]}>
             OLÁ, {userProfile.name.split(' ')[0].toUpperCase()}
           </Text>
-          <Text style={[styles.title, { color: theme.text }]}>O que você gostaria de contratar?</Text>
+          <Text maxFontSizeMultiplier={1.3} style={[styles.title, { color: theme.text }]}>O que você gostaria de contratar?</Text>
         </View>
 
         <PremiumSearch value={search} onChangeText={setSearch} onSubmit={submitSearch} />
-
-        <PremiumPressable
-          onPress={() => router.push((campaign?.route ?? '/client/explore') as never)}
-          label="Ver destaque"
-          style={styles.heroCard}
-        >
-          <CleanImage uri={campaign?.imageUrl ?? FOOD_PHOTOS.kitchenCooking} style={styles.heroImage} label={heroTitle} />
-          <LinearGradient
-            colors={['rgba(7,14,9,0.10)', 'rgba(7,14,9,0.55)', 'rgba(7,14,9,0.88)']}
-            style={StyleSheet.absoluteFill}
-          />
-          <View style={styles.heroTop}>
-            <View style={styles.heroBadge}>
-              <Ionicons name="sparkles" size={12} color="#F5D6A9" />
-              <Text style={styles.heroBadgeText}>DESTAQUE DUCHEF</Text>
-            </View>
-          </View>
-          <View style={styles.heroCopy}>
-            <Text style={styles.heroTitle} numberOfLines={2}>{heroTitle}</Text>
-            <Text style={styles.heroSubtitle} numberOfLines={2}>{heroSubtitle}</Text>
-            <View style={styles.heroCta}>
-              <Text style={styles.heroCtaText}>{campaign?.ctaLabel ?? 'Encontrar um chef'}</Text>
-              <Ionicons name="arrow-forward" size={14} color="#FFFDF8" />
-            </View>
-          </View>
-        </PremiumPressable>
 
         <View style={{ gap: 12 }}>
           <PremiumSectionHeader
@@ -211,13 +198,13 @@ export function PremiumHomeScreen() {
           {isDesktop || isTablet ? (
             <View style={[styles.chefGrid, isDesktop ? styles.chefGridDesktop : styles.chefGridTablet]}>
               {nearbyChefs.slice(0, isDesktop ? 6 : 4).map((chef) => (
-                <PremiumChefCard
-                  key={chef.id}
-                  chef={chef}
-                  variant="grid"
-                  width={isDesktop ? 292 : 248}
-                  onPress={() => router.push(`/chef/${chef.id}`)}
-                />
+                <View key={chef.id} style={{ width: isDesktop ? '32%' : '48.5%' }}>
+                  <PremiumChefCard
+                    chef={chef}
+                    variant="grid"
+                    onPress={() => router.push(`/chef/${chef.id}`)}
+                  />
+                </View>
               ))}
             </View>
           ) : (
@@ -236,6 +223,32 @@ export function PremiumHomeScreen() {
             </ScrollView>
           )}
         </View>
+
+        <PremiumPressable
+          onPress={() => router.push((campaign?.route ?? '/client/explore') as never)}
+          label="Ver destaque"
+          style={styles.heroCard}
+        >
+          <CleanImage uri={campaign?.imageUrl ?? FOOD_PHOTOS.kitchenCooking} style={styles.heroImage} label={heroTitle} />
+          <LinearGradient
+            colors={['rgba(7,14,9,0.10)', 'rgba(7,14,9,0.55)', 'rgba(7,14,9,0.88)']}
+            style={StyleSheet.absoluteFill}
+          />
+          <View style={styles.heroTop}>
+            <View style={styles.heroBadge}>
+              <Ionicons name="sparkles" size={12} color="#F5D6A9" />
+              <Text style={styles.heroBadgeText}>DESTAQUE DUCHEF</Text>
+            </View>
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroTitle} numberOfLines={2}>{heroTitle}</Text>
+            <Text style={styles.heroSubtitle} numberOfLines={2}>{heroSubtitle}</Text>
+            <View style={styles.heroCta}>
+              <Text style={styles.heroCtaText}>{campaign?.ctaLabel ?? 'Encontrar um chef'}</Text>
+              <Ionicons name="arrow-forward" size={14} color="#FFFDF8" />
+            </View>
+          </View>
+        </PremiumPressable>
 
         <View style={{ gap: 13 }}>
           <PremiumSectionHeader
@@ -357,10 +370,10 @@ export function PremiumHomeScreen() {
 
 const styles = StyleSheet.create({
   greeting: { ...PremiumType.kicker, fontSize: 10 },
-  attendance: { ...PremiumType.caption, fontSize: 11, marginTop: -8 },
-  title: { ...PremiumType.h1, fontSize: 30, lineHeight: 35 },
+  attendance: { ...PremiumType.caption, fontSize: 10.5, marginTop: 0 },
+  title: { ...PremiumType.h1, fontSize: 27, lineHeight: 32 },
   heroCard: {
-    height: 210,
+    height: 158,
     borderRadius: PremiumRadius.xl,
     overflow: 'hidden',
     backgroundColor: '#D9D3C7',
@@ -379,8 +392,8 @@ const styles = StyleSheet.create({
   },
   heroBadgeText: { ...PremiumType.kicker, color: '#F5D6A9', fontSize: 9 },
   heroCopy: { position: 'absolute', left: 18, right: 18, bottom: 16, gap: 4 },
-  heroTitle: { ...PremiumType.h2, color: '#FFFDF8', fontSize: 24 },
-  heroSubtitle: { ...PremiumType.caption, color: 'rgba(255,253,248,0.80)', maxWidth: 520 },
+  heroTitle: { ...PremiumType.h2, color: '#FFFDF8', fontSize: 21 },
+  heroSubtitle: { ...PremiumType.caption, color: 'rgba(255,253,248,0.80)', maxWidth: 620, fontSize: 11.5 },
   heroCta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 5 },
   heroCtaText: { ...PremiumType.subhead, color: '#FFFDF8', fontWeight: '700' },
   chefGrid: { gap: 14 },

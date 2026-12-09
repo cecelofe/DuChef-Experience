@@ -2,12 +2,12 @@
 
 | Tela | iOS nativo | Android | Web desktop | Web mobile | Tablet Web | Estado |
 |---|---|---|---|---|---|---|
-| Entrada | ✅ executada | Bundle compilado | ✅ | ✅ | ✅ | Aguardando aprovação |
-| Home do cliente | ✅ NativeTabs | Bundle compilado | ✅ | ✅ | ✅ | Aguardando aprovação |
-| Explorar | ✅ executada | Bundle compilado | ✅ | ✅ | ✅ | Aguardando aprovação |
-| Perfil do chef | ✅ executada | Bundle compilado | ✅ | ✅ | ✅ | Aguardando aprovação |
-| Navegação principal | ✅ NativeTabs + Liquid Glass | Layout Material 3 codificado | ✅ sidebar | ✅ tab bar | ✅ responsiva | Aguardando aprovação |
-| Dashboard Admin | ✅ executado | Bundle compilado | ✅ | ✅ | ✅ | Aguardando aprovação |
+| Entrada | ✅ executada | ✅ executada | ✅ | ✅ | ✅ | Aguardando aprovação |
+| Home do cliente | ✅ NativeTabs | ✅ Material 3 | ✅ | ✅ | ✅ | Aguardando aprovação |
+| Explorar | ✅ executada | ✅ executada | ✅ | ✅ | ✅ | Aguardando aprovação |
+| Perfil do chef | ✅ executada | ✅ executada | ✅ | ✅ | ✅ | Aguardando aprovação |
+| Navegação principal | ✅ NativeTabs + Liquid Glass | ✅ Material 3 | ✅ sidebar | ✅ tab bar | ✅ responsiva | Aguardando aprovação |
+| Dashboard Admin | ✅ executado | ✅ executado | ✅ | ✅ | ✅ | Aguardando aprovação |
 
 ## Rotas preservadas
 

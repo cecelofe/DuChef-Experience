@@ -145,6 +145,20 @@ export function PremiumEntryScreen() {
       </View>
   );
 
+  const utilityLinks = (
+    <View style={styles.utilityLinks}>
+      <Pressable onPress={() => router.push('/courier')} accessibilityRole="button" accessibilityLabel="Entrar como entregador" style={styles.utilityLink}>
+        <Ionicons name="bicycle-outline" size={15} color={theme.textSecondary} />
+        <Text style={[styles.utilityText, { color: theme.textSecondary }]}>Entregador</Text>
+      </Pressable>
+      <View style={[styles.utilityDot, { backgroundColor: theme.border }]} />
+      <Pressable onPress={() => router.push('/demo-center')} accessibilityRole="button" accessibilityLabel="Abrir Central de Demonstração" style={styles.utilityLink}>
+        <Ionicons name="flask-outline" size={15} color={theme.textSecondary} />
+        <Text style={[styles.utilityText, { color: theme.textSecondary }]}>Central de Demonstração</Text>
+      </Pressable>
+    </View>
+  );
+
   const roles = (
     <View style={[styles.roles, { maxWidth: isDesktop ? 500 : undefined }]}>
       <Text style={[styles.kicker, { color: theme.gold }]}>UMA EXPERIÊNCIA DUCHEF</Text>
@@ -158,6 +172,7 @@ export function PremiumEntryScreen() {
       <Text style={[styles.demoNote, { color: theme.textMuted }]}>
         Ambiente demonstrativo · sem pagamentos reais · dados sintéticos
       </Text>
+      {utilityLinks}
     </View>
   );
 
@@ -212,6 +227,7 @@ export function PremiumEntryScreen() {
           Escolha como deseja entrar. Sem cadastro, sem cobrança real.
         </Text>
         {roleCards}
+        {utilityLinks}
       </View>
     </View>
   );
@@ -251,6 +267,10 @@ const styles = StyleSheet.create({
   roleTitle: { ...PremiumType.h3, fontSize: 16.5 },
   roleDescription: { ...PremiumType.caption, lineHeight: 16 },
   demoNote: { ...PremiumType.caption, marginTop: 4 },
+  utilityLinks: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 8 },
+  utilityLink: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32 },
+  utilityText: { ...PremiumType.caption, fontWeight: '600' },
+  utilityDot: { width: 3, height: 3, borderRadius: 2 },
   mobileRoot: { flex: 1 },
   mobileHero: { height: 390, position: 'relative', overflow: 'hidden' },
   mobileHeroTop: { position: 'absolute', top: 0, left: 20, right: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },

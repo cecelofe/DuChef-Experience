@@ -18,7 +18,7 @@ npx playwright test
 - Testes de domínio: **27/27**.
 - Bundle Web: **OK**.
 - Bundle Android: **OK** (Hermes 4.4 MB).
-- E2E: **36/36** testes passaram em execução integral de 8,8 min, incluindo 47 cenários, 29 módulos Admin, responsive 15 viewports e fluxos V4.
+- E2E: **36/36** testes passaram em execução integral limpa de 9,9 min, incluindo 47 cenários, 29 módulos Admin, 15 viewports e fluxos V4. Uma execução anterior sofreu contenção de CPU por Android Emulator/Metro e foi repetida após encerrar os processos.
 - Cenários Demo Center: 47 preservados.
 - Matriz Web 320–1920: preservada.
 
@@ -42,5 +42,5 @@ npx playwright test
 
 ## Pendências
 
-- Android nativo e iPad nativo bloqueados por ambiente.
+- Android nativo executado no emulador API 36 (TalkBack e fonte 1,3×); iPad nativo bloqueado pela confirmação de esquema do Expo Go; iPhone compacto também bloqueado pelo mesmo diálogo.
 - Aprovação visual do proprietário.

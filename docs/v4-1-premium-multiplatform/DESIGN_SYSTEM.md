@@ -5,7 +5,7 @@
 - **Verde floresta** `#1E4D3A` (claro) / `#8BD6AE` (escuro) para ações e estados.
 - **Branco quente** `#FFFDF8` e off-white `#F7F4EE` como base.
 - **Grafite** `#111713` para texto, com cinza verde para hierarquia secundária.
-- **Dourado discreto** `#B5814C` para curadoria, destaque e detalhes.
+- **Dourado discreto** `#8A5A2B` para curadoria, destaque e detalhes.
 - Superfícies sem excesso de contorno; sombra suave e raio amplo.
 
 ## Tipografia

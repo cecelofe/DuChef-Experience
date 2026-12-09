@@ -46,6 +46,7 @@ const viewports = [
   { id: 'desktop', width: 1440, height: 900 },
   { id: 'mobile', width: 390, height: 844 },
   { id: 'tablet', width: 834, height: 1194 },
+  { id: 'tablet-landscape', width: 1194, height: 834 },
 ];
 
 for (const viewport of viewports) {

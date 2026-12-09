@@ -69,7 +69,7 @@ export function PremiumScreen({
           {
             paddingHorizontal: gutter,
             paddingTop: Math.max(insets.top + 12, 24),
-            paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom + 116, 132) : Math.max(insets.bottom + 32, 40),
+            paddingBottom: Platform.OS === 'ios' ? Math.max(insets.bottom + 146, 164) : Math.max(insets.bottom + 32, 40),
             width: '100%',
             maxWidth: 1320,
             alignSelf: 'center',
@@ -248,10 +248,10 @@ export function PremiumHeader({
     <View style={styles.header}>
       <PremiumPressable onPress={onLocation} label="Alterar localização" style={{ flex: 1 }}>
         <View style={{ gap: 3 }}>
-          <Text style={[styles.headerKicker, { color: theme.gold }]}>ENTREGAR EM</Text>
+          <Text maxFontSizeMultiplier={1.25} style={[styles.headerKicker, { color: theme.gold }]}>ENTREGAR EM</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Ionicons name="location" size={15} color={theme.primary} />
-            <Text style={[styles.headerLocation, { color: theme.text }]} numberOfLines={1}>
+            <Text maxFontSizeMultiplier={1.2} style={[styles.headerLocation, { color: theme.text }]} numberOfLines={2}>
               {location}
             </Text>
             <Ionicons name="chevron-down" size={14} color={theme.textMuted} />
@@ -293,6 +293,7 @@ export function PremiumSearch({
         placeholderTextColor={theme.textMuted}
         style={[styles.searchInput, { color: theme.text }]}
         accessibilityLabel="Buscar"
+        maxFontSizeMultiplier={1.4}
       />
       {right}
     </View>
@@ -314,8 +315,8 @@ export function PremiumSectionHeader({
   return (
     <View style={styles.sectionHeader}>
       <View style={{ flex: 1, gap: 3 }}>
-        <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
-        {subtitle ? <Text style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>{subtitle}</Text> : null}
+        <Text maxFontSizeMultiplier={1.35} style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
+        {subtitle ? <Text maxFontSizeMultiplier={1.5} style={[styles.sectionSubtitle, { color: theme.textSecondary }]}>{subtitle}</Text> : null}
       </View>
       {actionLabel && onAction ? (
         <PremiumPressable onPress={onAction} label={actionLabel}>
@@ -367,11 +368,11 @@ export function PremiumCategoryRail({
               >
                 <SemanticIcon
                   name={semanticIconForCategory(category.id)}
-                  size={25}
+                  size={23}
                   color={selected ? theme.primaryText : theme.primary}
                 />
               </View>
-              <Text style={[styles.categoryLabel, { color: theme.text }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={1.2} style={[styles.categoryLabel, { color: theme.text }]} numberOfLines={2}>
                 {category.shortName}
               </Text>
             </View>
@@ -402,7 +403,7 @@ export function PremiumChefCard({
         <View style={[styles.listCard, { backgroundColor: theme.surfaceElevated, borderColor: theme.border }]}>
           <CleanImage uri={chef.coverImage} style={styles.listPhoto} label={chef.name} />
           <View style={styles.listBody}>
-            <Text style={[styles.cardName, { color: theme.text }]} numberOfLines={1}>
+            <Text maxFontSizeMultiplier={1.35} style={[styles.cardName, { color: theme.text }]} numberOfLines={1}>
               {chef.name}
             </Text>
             <Text style={[styles.cardSpecialty, { color: theme.textSecondary }]} numberOfLines={1}>
@@ -465,7 +466,7 @@ export function PremiumChefCard({
           ) : null}
         </View>
         <View style={styles.imageCardCaption}>
-          <Text style={styles.imageCardName} numberOfLines={1}>{chef.name}</Text>
+          <Text maxFontSizeMultiplier={1.3} style={styles.imageCardName} numberOfLines={1}>{chef.name}</Text>
           <Text style={styles.imageCardSpecialty} numberOfLines={1}>{chef.specialty}</Text>
         </View>
       </View>
@@ -646,17 +647,17 @@ const styles = StyleSheet.create({
   sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 2, paddingBottom: 2 },
   sectionActionText: { ...PremiumType.subhead, fontWeight: '700' },
   categoryRail: { gap: 14, paddingRight: 20 },
-  categoryItem: { width: 68, alignItems: 'center', gap: 7 },
+  categoryItem: { width: 66, alignItems: 'center', gap: 6 },
   categoryGlyph: {
-    width: 58,
-    height: 58,
-    borderRadius: 20,
+    width: 54,
+    height: 54,
+    borderRadius: 18,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
     ...PremiumShadow.card,
   },
-  categoryLabel: { ...PremiumType.caption, fontSize: 11.5, textAlign: 'center' },
+  categoryLabel: { ...PremiumType.caption, fontSize: 11, textAlign: 'center', minHeight: 28 },
   imageCard: { gap: 9 },
   imageCardPhoto: { height: 286, borderRadius: PremiumRadius.lg, overflow: 'hidden', backgroundColor: '#D9D3C7' },
   imageCardImage: { width: '100%', height: '100%' },

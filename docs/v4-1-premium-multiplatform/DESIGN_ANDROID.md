@@ -18,9 +18,10 @@
 ## Testes
 
 - Bundle Android gerado com sucesso (`npx expo export --platform android`).
-- **Emulator/ADB não disponíveis nesta máquina**; não houve execução nativa Android.
-- Não declaramos Android visualmente aprovado sem execução.
-- Bloqueador documentado em `MATRIZ_DISPOSITIVOS.md` e `TESTES_NATIVOS.md`.
+- **Executado no Android Emulator API 36 / Android 16**, 1080×1920, Expo Go 58.
+- Bundle Android (Hermes) também gerado com sucesso.
+- TalkBack ativado e foco acessível verificado; fonte do sistema em 1,3× testada.
+- Não testado em Samsung Galaxy/Pixel físico; aprovação Android fica pendente de hardware real.
 
 ## Pendências antes da aprovação Android
 
