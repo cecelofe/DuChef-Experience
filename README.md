@@ -3,7 +3,9 @@
 > **Seu chef, do seu jeito.**
 > Aplicativo demonstrativo DuChef em React Native + Expo Router + TypeScript, com jornadas completas de Cliente, Profissional, Administrador, Entregador e Central de Demonstração.
 
-**Branch da missão QA:** `quality/duchef-v4-final-integrity`
+**Branch da missão V4.1:** `feature/duchef-v4-1-premium-multiplatform`
+**Documentação V4.1:** [`docs/v4-1-premium-multiplatform/`](./docs/v4-1-premium-multiplatform/)
+**Branch QA preservada:** `quality/duchef-v4-final-integrity`
 **Branch base:** `feature/duchef-v4-offline-admin-sql`
 **Documentação QA:** [`docs/v4-final-integrity/`](./docs/v4-final-integrity/)
 **Branch V4 original:** `feature/duchef-v4-offline-admin-sql`
@@ -12,6 +14,12 @@
 **Pacote SQL:** [`database/`](./database/)
 
 ---
+
+## Missão 10 — Premium Multiplatform (checkpoint)
+
+- Seis telas fundamentais redesenhadas: Entrada, Home, Explorar, Perfil do chef, Navegação e Dashboard Admin.
+- iOS com NativeTabs, SF Symbols e Liquid Glass nativo; Android com Material 3 codificado; Web com sidebar/tab bar premium.
+- Checkpoint visual aguardando aprovação do proprietário antes de replicar às demais páginas.
 
 ## Missão 09 — Final Integrity
 

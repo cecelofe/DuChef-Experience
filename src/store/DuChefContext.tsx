@@ -164,6 +164,7 @@ interface DuChefContextValue {
   themeMode: ThemeMode;
   palette: ThemePalette;
   toggleTheme: () => void;
+  setThemeMode: (mode: 'light' | 'dark') => void;
 
   role: UserRole;
   setRole: (role: UserRole) => void;
@@ -564,6 +565,13 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     commitState((s) => ({ ...s, themeMode: s.themeMode === 'dark' ? 'light' : 'dark' }));
   }, [commitState]);
+
+  const setThemeMode = useCallback(
+    (mode: 'light' | 'dark') => {
+      commitState((s) => ({ ...s, themeMode: mode }));
+    },
+    [commitState]
+  );
 
   const setRole = useCallback(
     (role: UserRole) => {
@@ -1602,6 +1610,7 @@ export function DuChefProvider({ children }: { children: React.ReactNode }) {
     themeMode: state.themeMode,
     palette,
     toggleTheme,
+    setThemeMode,
     role: state.role,
     setRole,
     userProfile: state.userProfile,
