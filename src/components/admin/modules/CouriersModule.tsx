@@ -10,7 +10,8 @@ import {
 } from '@/src/components/admin/AdminUI';
 import { Button, Chip, StatusPill } from '@/src/components/ui/CleanPrimitives';
 import { canAdminPerform } from '@/src/services/privacyAndAudit';
-import { rowsToCsv, saveTextFile } from '@/src/services/demoExport';
+import { rowsToCsv } from '@/src/services/demoExport';
+import { saveTextFile } from '@/src/services/fileSave';
 import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';

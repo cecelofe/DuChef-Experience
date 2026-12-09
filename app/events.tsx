@@ -90,7 +90,7 @@ export default function EventsScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { isDesktop } = useResponsive();
   const { palette, chefs, userProfile, requestQuote, showToast } = useDuChef();
-  const { createEvent, createTeam, updateEvent } = useDemoData();
+  const { companies, createEvent, createTeam, updateEvent } = useDemoData();
 
   const [eventKind, setEventKind] = useState<EventKind>(
     params.mode === 'company' ? 'corporativo' : params.mode === 'team' ? 'casamento' : 'aniversario'
@@ -101,6 +101,7 @@ export default function EventsScreen() {
   const [supportRoles, setSupportRoles] = useState<SupportRole[]>(['garcom']);
   const [showPlan, setShowPlan] = useState(false);
   const [companyName, setCompanyName] = useState('Empresa Exemplo Ltda.');
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
   const [costCenter, setCostCenter] = useState('CC-ADMIN-001');
   const [approver, setApprover] = useState('Marina (gestora demo)');
   const [approvalState, setApprovalState] = useState<'pendente' | 'aprovado'>('pendente');
@@ -108,6 +109,8 @@ export default function EventsScreen() {
   const [savedEventCode, setSavedEventCode] = useState<string | null>(null);
 
   const kindMeta = EVENT_KIND_META[eventKind];
+  const activeCompanies = useMemo(() => companies.filter((company) => company.status === 'ativa'), [companies]);
+  const selectedCompany = activeCompanies.find((company) => company.id === selectedCompanyId) ?? activeCompanies[0];
 
   const candidateChefs = useMemo(
     () =>
@@ -197,7 +200,7 @@ export default function EventsScreen() {
       kind: eventKind,
       title: `${kindMeta.label} · ${guests} convidados`,
       clientName: userProfile.name,
-      companyId: params.mode === 'company' ? undefined : undefined,
+      companyId: params.mode === 'company' ? selectedCompany?.id : undefined,
       city: userProfile.city,
       date,
       time: '19:00',
@@ -326,7 +329,28 @@ export default function EventsScreen() {
         {params.mode === 'company' ? (
           <View style={{ marginTop: 12 }}>
             <SectionCard title="Aprovação corporativa" icon="empresas">
-              <Text style={[styles.label, { color: palette.text }]}>Empresa</Text>
+              <Text style={[styles.label, { color: palette.text }]}>Empresa cadastrada no Admin</Text>
+              <View style={styles.wrapRow}>
+                {activeCompanies.slice(0, 8).map((company) => (
+                  <Chip
+                    key={company.id}
+                    label={company.name}
+                    selected={selectedCompany?.id === company.id}
+                    onPress={() => {
+                      setSelectedCompanyId(company.id);
+                      setCompanyName(company.name);
+                      setCostCenter(company.costCenters[0]?.label ?? costCenter);
+                    }}
+                  />
+                ))}
+              </View>
+              {activeCompanies.length === 0 ? (
+                <Text style={[styles.hint, { color: palette.warning }]}>Nenhuma empresa ativa; crie ou ative no Admin → Empresas.</Text>
+              ) : (
+                <Text style={[styles.hint, { color: palette.textMuted }]}>
+                  {selectedCompany?.status === 'ativa' ? `Empresa ativa · aprovação ${selectedCompany.approvalRequired ? 'obrigatória' : 'não obrigatória'}` : 'Selecione uma empresa ativa.'}
+                </Text>
+              )}
               <TextInput
                 value={companyName}
                 onChangeText={setCompanyName}

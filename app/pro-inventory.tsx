@@ -28,6 +28,14 @@ export default function ProInventoryScreen() {
     [inventory, proSettings.activeChefId]
   );
   const myRecipes = recipes.filter((recipe) => recipe.chefId === proSettings.activeChefId);
+  const stockedNames = myInventory
+    .filter((item) => item.quantity > 0)
+    .map((item) => item.name.toLowerCase());
+  const recipeAvailable = (recipe: (typeof myRecipes)[number]) =>
+    recipe.ingredients.length === 0 ||
+    recipe.ingredients.every((ingredient) =>
+      stockedNames.some((name) => ingredient.name.toLowerCase().includes(name) || name.includes(ingredient.name.toLowerCase()))
+    );
   const lowStock = myInventory.filter((item) => item.quantity <= item.minQuantity);
   const expiring = myInventory.filter(
     (item) => item.expiresAt && item.expiresAt <= EXPIRY_CUTOFF
@@ -181,9 +189,15 @@ export default function ProInventoryScreen() {
               myRecipes.map((recipe) => (
                 <View key={recipe.id} style={[styles.recipeCard, { backgroundColor: palette.surfaceSecondary, borderColor: palette.border }]}>
                   <Text style={[styles.itemName, { color: palette.text }]}>{recipe.name}</Text>
-                  <Text style={[styles.hint, { color: palette.textMuted }]}>
-                    {recipe.yieldPortions} porções · {recipe.prepMinutes} min · {recipe.ingredients.length} ingredientes
-                  </Text>
+                  <View style={styles.recipeStatus}>
+                    <Text style={[styles.hint, { color: palette.textMuted }]}>
+                      {recipe.yieldPortions} porções · {recipe.prepMinutes} min · {recipe.ingredients.length} ingredientes
+                    </Text>
+                    <StatusPill
+                      label={recipeAvailable(recipe) ? 'Disponível no estoque' : 'Falta estoque'}
+                      tone={recipeAvailable(recipe) ? 'success' : 'warning'}
+                    />
+                  </View>
                   {recipe.ingredients.map((ingredient) => (
                     <Text key={ingredient.id} style={[styles.hint, { color: palette.textSecondary }]}>
                       • {ingredient.name} — {ingredient.quantity}
@@ -260,5 +274,6 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderRadius: Radii.md, paddingHorizontal: 10, paddingVertical: 8, fontFamily: Fonts.regular, fontSize: 13.5 },
   textarea: { minHeight: 64, textAlignVertical: 'top' },
   recipeCard: { borderRadius: Radii.md, borderWidth: 1, padding: 11, gap: 3 },
+  recipeStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
   shoppingRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
 });

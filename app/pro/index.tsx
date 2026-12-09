@@ -14,6 +14,7 @@ import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { canStartLiveTracking } from '@/src/services/live/liveSession';
 import { fromCents } from '@/src/services/pricing';
 import { useDuChef } from '@/src/store/DuChefContext';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
 export default function ProTodayScreen() {
@@ -31,6 +32,7 @@ export default function ProTodayScreen() {
     cancelBooking,
     updateProposalStatus,
   } = useDuChef();
+  const { cartOrders } = useDemoData();
 
   const chef = chefs.find((c) => c.id === proSettings.activeChefId) ?? chefs[0];
 
@@ -67,6 +69,7 @@ export default function ProTodayScreen() {
     .filter((b) => b.status !== 'cancelado')
     .reduce((acc, b) => acc + b.chefNetPayoutCents, 0);
   const monthlyEarnings = fromCents(monthlyEarningsCents);
+  const incomingCartOrders = cartOrders.filter((order) => order.status !== 'cancelado').slice(0, 3);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
@@ -119,6 +122,23 @@ export default function ProTodayScreen() {
               Ativos: {todayAgenda.length} · Entregas: {activeDeliveries} · Recorrências: {activeRecurrences}
             </Text>
           </Pressable>
+
+          {incomingCartOrders.length > 0 ? (
+            <View style={{ gap: 8 }}>
+              <SectionTitle title="Pedidos da sacola" subtitle="Recebidos do checkout demonstrativo" />
+              {incomingCartOrders.map((order) => (
+                <View key={order.id} style={[styles.box, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <View style={styles.rowBetween}>
+                    <Text style={[styles.boxTitle, { color: palette.text }]}>{order.code}</Text>
+                    <StatusPill label={order.status} tone={order.status === 'entregue' ? 'success' : 'warning'} />
+                  </View>
+                  <Text style={[styles.subTxt, { color: palette.textSecondary }]}>
+                    {order.items.length} itens · {formatBRL(order.totalCents / 100)} · {order.fulfillmentMode}
+                  </Text>
+                </View>
+              ))}
+            </View>
+          ) : null}
 
           {/* Próximo atendimento */}
           <View style={{ gap: 10 }}>
@@ -339,6 +359,7 @@ const styles = StyleSheet.create({
   rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   box: { borderRadius: Radii.lg, borderWidth: 1, padding: 15, gap: 8 },
   cardTitle: { fontFamily: Fonts.bold, fontSize: 16 },
+  boxTitle: { fontFamily: Fonts.semiBold, fontSize: 14 },
   priceTxt: { fontFamily: Fonts.bold, fontSize: 16 },
   subTxt: { fontFamily: Fonts.regular, fontSize: 14, lineHeight: 20 },
   agendaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderBottomWidth: 1 },

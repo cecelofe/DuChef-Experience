@@ -14,19 +14,24 @@ import {
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
 import { canAdminPerform } from '@/src/services/privacyAndAudit';
+import { pickTextFile, saveTextFile } from '@/src/services/fileSave';
 import {
   bundleChecksum,
   bundleFilename,
   bundleToSql,
   buildDemoExport,
   exportSummary,
+  manifestToCsv,
   rowsToCsv,
-  saveTextFile,
+  schemaManifest,
+  subsetExport,
   validateExportBundle,
 } from '@/src/services/demoExport';
 import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, Radii } from '@/src/theme/tokens';
+import { DemoStoreState } from '@/src/types/v4';
+import { buildLocalSnapshot, parseLocalSnapshot } from '@/src/services/localSnapshot';
 
 const FUTURE_APIS = [
   ['PostgreSQL / Supabase', 'Banco relacional + RLS, pacote SQL pronto'],
@@ -46,6 +51,13 @@ export function DataMigrationModule() {
   const { palette, chefs, categories, dishes, bookings, proposals, conversations, coupons, payouts, supportTickets, disputes, recurringPlans, reviews, platformSettings, userProfile, showToast } = useDuChef();
   const store = useDemoData();
   const [selectedCollection, setSelectedCollection] = useState('chefs');
+  const [importPreview, setImportPreview] = useState<{
+    name: string;
+    ok: boolean;
+    errors: string[];
+    counts: Record<string, number>;
+    snapshot?: ReturnType<typeof buildLocalSnapshot>;
+  } | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const role = platformSettings.activeAdminRole;
   const canExport = canAdminPerform(role, 'data_migration', 'export');
@@ -158,6 +170,94 @@ export function DataMigrationModule() {
     showToast('Pacote SQL gerado', 'Importação demonstrativa pronta (não aplicada).', 'success');
   };
 
+  const exportDomainJson = async () => {
+    if (!canExport) return;
+    const domainBundle = subsetExport(bundle, [selectedCollection]);
+    const result = await saveTextFile(
+      bundleFilename(domainBundle, 'json'),
+      JSON.stringify(domainBundle, null, 2),
+      'application/json'
+    );
+    if (result === 'unavailable') {
+      showToast('Exportação indisponível', 'Este ambiente não permite salvar arquivos.', 'warning');
+      return;
+    }
+    record('json', domainBundle.collections[selectedCollection]?.length ?? 0, `Domínio ${selectedCollection}`);
+    showToast('Domínio exportado', `${selectedCollection} · ${result}`, 'success');
+  };
+
+  const exportSchema = async () => {
+    if (!canExport) return;
+    const content = JSON.stringify(schemaManifest(bundle), null, 2);
+    const result = await saveTextFile('duchef-v4-schema-manifest.json', content, 'application/json');
+    if (result === 'unavailable') {
+      showToast('Exportação indisponível', 'Este ambiente não permite salvar arquivos.', 'warning');
+      return;
+    }
+    record('json', 0, 'Manifesto de schema (sem dados)');
+    showToast('Manifesto de schema gerado', result, 'success');
+  };
+
+  const exportManifest = async () => {
+    if (!canExport) return;
+    const result = await saveTextFile('duchef-v4-manifest.csv', manifestToCsv(bundle), 'text/csv');
+    if (result === 'unavailable') {
+      showToast('Exportação indisponível', 'Este ambiente não permite salvar arquivos.', 'warning');
+      return;
+    }
+    record('csv', totalRecords, 'Manifesto de contagens e rejeições');
+    showToast('Manifesto CSV gerado', result, 'success');
+  };
+
+  const exportSnapshot = async () => {
+    if (!canExport) return;
+    const snapshot = buildLocalSnapshot(store as unknown as DemoStoreState);
+    const result = await saveTextFile(
+      `duchef-v4-local-snapshot-${snapshot.exportedAt.slice(0, 10)}.json`,
+      JSON.stringify(snapshot, null, 2),
+      'application/json'
+    );
+    if (result === 'unavailable') {
+      showToast('Exportação indisponível', 'Este ambiente não permite salvar arquivos.', 'warning');
+      return;
+    }
+    record('json', Object.values(snapshot.store).reduce((acc, value) => acc + (Array.isArray(value) ? value.length : 0), 0), 'Snapshot local validado');
+    showToast('Snapshot local gerado', result, 'success');
+  };
+
+  const chooseSnapshot = async () => {
+    if (!canExport) return;
+    const file = await pickTextFile('application/json');
+    if (!file) {
+      showToast('Importação local indisponível', 'Selecione um JSON no navegador ou use o nativo com Share.', 'warning');
+      return;
+    }
+    const parsed = parseLocalSnapshot(file.text);
+    setImportPreview({
+      name: file.name,
+      ok: parsed.ok,
+      errors: parsed.errors,
+      counts: parsed.counts,
+      snapshot: parsed.snapshot,
+    });
+    showToast(
+      parsed.ok ? 'Snapshot validado' : 'Snapshot inválido',
+      parsed.ok ? 'Prévia pronta; nada foi aplicado ainda.' : parsed.errors[0],
+      parsed.ok ? 'success' : 'error'
+    );
+  };
+
+  const applySnapshot = () => {
+    if (!importPreview?.snapshot || !importPreview.ok) return;
+    const result = store.importV4Snapshot(importPreview.snapshot);
+    showToast(
+      result.ok ? 'Snapshot aplicado localmente' : 'Falha na importação',
+      result.ok ? 'Dados locais substituídos após validação.' : result.errors[0],
+      result.ok ? 'success' : 'error'
+    );
+    if (result.ok) setImportPreview(null);
+  };
+
   const runDryRun = () => {
     record(
       'validation',
@@ -204,6 +304,8 @@ export function DataMigrationModule() {
           <InfoRow label="Erros" value={String(validation.errors.length)} />
           <InfoRow label="Avisos" value={String(validation.warnings.length)} />
           <InfoRow label="Último backup local" value={historyRows[0]?.createdAt?.slice(0, 16).replace('T', ' ') ?? 'Nenhum'} />
+          <InfoRow label="Checksum SHA-256" value={`${bundleChecksum(bundle).slice(0, 20)}…`} />
+          <InfoRow label="Rejeições explícitas SQL" value={String(bundle.manifest.totals.sqlRejected)} />
           {validation.errors.length > 0 ? (
             <ErrorBanner
               title="Inconsistências encontradas"
@@ -236,6 +338,30 @@ export function DataMigrationModule() {
               variant="secondary"
               icon="server-outline"
               onPress={exportSql}
+              disabled={!canExport}
+            />
+            <Button
+              label="JSON do domínio"
+              size="sm"
+              variant="outline"
+              icon="albums-outline"
+              onPress={exportDomainJson}
+              disabled={!canExport}
+            />
+            <Button
+              label="Manifesto schema"
+              size="sm"
+              variant="outline"
+              icon="document-outline"
+              onPress={exportSchema}
+              disabled={!canExport}
+            />
+            <Button
+              label="Manifesto CSV"
+              size="sm"
+              variant="outline"
+              icon="list-outline"
+              onPress={exportManifest}
               disabled={!canExport}
             />
           </View>
@@ -272,6 +398,36 @@ export function DataMigrationModule() {
             Cada arquivo é gerado a partir dos dados locais; nenhuma tabela remota é consultada.
           </Text>
         </View>
+      </View>
+
+      <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+        <SectionTitle title="Snapshot local e importação validada" subtitle="Backup íntegro do repositório local, sem servidor" />
+        <View style={styles.wrapRow}>
+          <Button label="Exportar snapshot" size="sm" icon="save-outline" onPress={exportSnapshot} disabled={!canExport} />
+          <Button label="Selecionar snapshot" size="sm" variant="outline" icon="folder-open-outline" onPress={chooseSnapshot} disabled={!canExport} />
+        </View>
+        {importPreview ? (
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.hint, { color: importPreview.ok ? palette.success : palette.danger }]}>
+              {importPreview.name}: {importPreview.ok ? 'válido para prévia' : 'inválido'}
+            </Text>
+            {importPreview.errors.slice(0, 3).map((error) => (
+              <Text key={error} style={[styles.hint, { color: palette.danger }]}>{error}</Text>
+            ))}
+            {importPreview.ok ? (
+              <>
+                <Text style={[styles.hint, { color: palette.textSecondary }]}>
+                  {Object.entries(importPreview.counts).map(([key, count]) => `${key}: ${count}`).join(' · ')}
+                </Text>
+                <Button label="Aplicar snapshot validado" size="sm" onPress={applySnapshot} />
+              </>
+            ) : null}
+          </View>
+        ) : (
+          <Text style={[styles.hint, { color: palette.textMuted }]}>
+            A importação lê apenas um JSON local, valida formato/checksum e substitui o repositório V4 após confirmação.
+          </Text>
+        )}
       </View>
 
       <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}>

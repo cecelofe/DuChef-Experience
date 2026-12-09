@@ -1,6 +1,6 @@
-import { Platform } from 'react-native';
 import { Chef, Category, Booking, QuoteProposal, Conversation, Coupon, AdminPayout, SupportTicket, AdminDispute, RecurringPlan, PlatformSettings, UserProfile, Review } from '@/src/types/duchef';
 import { DemoStoreState } from '@/src/types/v4';
+import { canonicalJson, sha256Hex } from '@/src/services/sha256';
 
 /**
  * Offline export/migration tooling. It only reads local demo state and produces
@@ -40,35 +40,38 @@ export interface DemoExportBundle {
   idMap: Record<string, string>;
   counts: Record<string, number>;
   collections: Record<string, Record<string, unknown>[]>;
+  manifest: ExportManifest;
+}
+
+export interface ExportManifestEntity {
+  source: number;
+  exported: number;
+  sqlEligible: number;
+  sqlRejected: number;
+  reasons: Record<string, number>;
+  sqlTable?: string;
+}
+
+export interface ExportManifest {
+  generatedAt: string;
+  canonicalization: 'json-stable-keys-v1';
+  checksumAlgorithm: 'SHA-256';
+  checksum: string;
+  entities: Record<string, ExportManifestEntity>;
+  rejections: { entity: string; id: string; reason: string }[];
+  totals: { source: number; exported: number; sqlEligible: number; sqlRejected: number };
 }
 
 /** Deterministic UUID-shaped identifier derived from a stable local id. */
 export function stableUuid(namespace: string, id: string): string {
-  const input = `${namespace}:${id}`;
-  let h1 = 0x811c9dc5;
-  let h2 = 0x01000193;
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i);
-    h1 ^= code;
-    h1 = Math.imul(h1, 0x01000193) >>> 0;
-    h2 = Math.imul(h2 ^ code, 0x85ebca6b) >>> 0;
-  }
-  const hex = [h1, h2]
-    .map((n) => n.toString(16).padStart(8, '0'))
-    .join('')
-    .padEnd(32, '0')
-    .slice(0, 32);
-  const variant = ((parseInt(hex.slice(16, 18), 16) & 0x3f) | 0x80).toString(16).padStart(2, '0');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-${variant}${hex.slice(18, 20)}-${hex.slice(20, 32)}`;
-}
-
-function checksum(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
+  const raw = sha256Hex(`${namespace}:${id}`).slice(0, 32);
+  const variant = ((parseInt(raw.slice(16, 18), 16) & 0x3f) | 0x80)
+    .toString(16)
+    .padStart(2, '0');
+  return `${raw.slice(0, 8)}-${raw.slice(8, 12)}-5${raw.slice(13, 16)}-${variant}${raw.slice(
+    18,
+    20
+  )}-${raw.slice(20, 32)}`;
 }
 
 function uuid(namespace: string, id: string, map: Record<string, string>): string {
@@ -83,7 +86,7 @@ export function buildDemoExport(source: ExportSource): DemoExportBundle {
 
   collections.profiles = [
     {
-      id: uuid('profile', source.userProfile.email, idMap),
+      id: uuid('profile', 'active-client', idMap),
       legacy_id: 'active-client',
       name: source.userProfile.name,
       email: source.userProfile.email,
@@ -553,13 +556,15 @@ export function buildDemoExport(source: ExportSource): DemoExportBundle {
   const counts = Object.fromEntries(
     Object.entries(collections).map(([key, rows]) => [key, rows.length])
   );
+  const exportedAt = new Date().toISOString();
+  const manifest = createExportManifest(collections, exportedAt);
 
-  return {
+  const bundle: DemoExportBundle = {
     metadata: {
       app: 'DuChef',
       version: '4.0.0-offline',
       schemaVersion: SCHEMA_VERSION,
-      exportedAt: new Date().toISOString(),
+      exportedAt,
       environment: 'offline-demo',
       databaseConnected: false,
       warnings: [
@@ -571,7 +576,10 @@ export function buildDemoExport(source: ExportSource): DemoExportBundle {
     idMap,
     counts,
     collections,
+    manifest,
   };
+  bundle.manifest.checksum = computeBundleChecksum(bundle);
+  return bundle;
 }
 
 function csvEscape(value: unknown): string {
@@ -645,6 +653,76 @@ const SQL_TABLE_TARGETS: Record<string, string> = {
   platform_settings: 'platform_settings',
   settings_versions: 'platform_settings_versions',
 };
+
+function createExportManifest(
+  collections: Record<string, Record<string, unknown>[]>,
+  generatedAt: string
+): ExportManifest {
+  const entities: Record<string, ExportManifestEntity> = {};
+  const rejections: ExportManifest['rejections'] = [];
+  for (const [entity, rows] of Object.entries(collections)) {
+    const mapped = SQL_TABLES.includes(entity);
+    let sqlEligible = mapped ? rows.length : 0;
+    let sqlRejected = mapped ? 0 : rows.length;
+    const reasons: Record<string, number> = {};
+    if (!mapped) reasons.sem_tabela_sql = rows.length;
+    if (entity === 'reviews') {
+      const eligible = rows.filter((row) => Boolean(row.booking_id));
+      sqlEligible = eligible.length;
+      sqlRejected = rows.length - eligible.length;
+      if (sqlRejected > 0) reasons.sem_booking_id_elegivel = sqlRejected;
+      for (const row of rows) {
+        if (!row.booking_id) {
+          rejections.push({
+            entity,
+            id: String(row.id ?? 'sem-id'),
+            reason: 'sem_booking_id_elegivel',
+          });
+        }
+      }
+    }
+    entities[entity] = {
+      source: rows.length,
+      exported: rows.length,
+      sqlEligible,
+      sqlRejected,
+      reasons,
+      sqlTable: mapped ? SQL_TABLE_TARGETS[entity] ?? entity : undefined,
+    };
+  }
+  const totals = Object.values(entities).reduce(
+    (acc, entity) => ({
+      source: acc.source + entity.source,
+      exported: acc.exported + entity.exported,
+      sqlEligible: acc.sqlEligible + entity.sqlEligible,
+      sqlRejected: acc.sqlRejected + entity.sqlRejected,
+    }),
+    { source: 0, exported: 0, sqlEligible: 0, sqlRejected: 0 }
+  );
+  return {
+    generatedAt,
+    canonicalization: 'json-stable-keys-v1',
+    checksumAlgorithm: 'SHA-256',
+    checksum: '',
+    entities,
+    rejections,
+    totals,
+  };
+}
+
+function checksumPayload(bundle: DemoExportBundle): unknown {
+  return {
+    metadata: bundle.metadata,
+    idMap: bundle.idMap,
+    counts: bundle.counts,
+    collections: bundle.collections,
+    manifest: { ...bundle.manifest, checksum: '' },
+  };
+}
+
+function computeBundleChecksum(bundle: DemoExportBundle): string {
+  return sha256Hex(canonicalJson(checksumPayload(bundle)));
+}
 
 function sqlSlug(value: unknown): string {
   return String(value ?? 'item')
@@ -746,12 +824,17 @@ function prepareSqlRow(
 }
 
 export function bundleToSql(bundle: DemoExportBundle): string {
+  const manifest = bundle.manifest;
   const lines: string[] = [
     '-- DuChef V4 — pacote de importação demonstrativo',
     `-- schema_version: ${bundle.metadata.schemaVersion}`,
     `-- exported_at: ${bundle.metadata.exportedAt}`,
+    `-- manifest_checksum: ${bundleChecksum(bundle)}`,
+    `-- canonicalization: ${manifest.canonicalization}`,
+    `-- records: source=${manifest.totals.source} exported=${manifest.totals.exported} sql_eligible=${manifest.totals.sqlEligible} sql_rejected=${manifest.totals.sqlRejected}`,
     '-- Nenhum banco externo foi conectado. Execute somente em ambiente descartável.',
     '-- Requer database/FULL_SCHEMA.sql, REFERENCE_DATA.sql e funções/triggers instalados.',
+    '-- Estratégia de conflito: upsert explícito por id (ON CONFLICT DO UPDATE), sem descarte silencioso.',
     'BEGIN;',
     "SET LOCAL statement_timeout = '120s';",
     '',
@@ -762,16 +845,44 @@ export function bundleToSql(bundle: DemoExportBundle): string {
       table === 'reviews'
         ? rawRows.filter((row) => Boolean(row.booking_id))
         : rawRows;
+    const entity = manifest.entities[table];
+    if (entity && entity.sqlRejected > 0) {
+      const reasons = Object.entries(entity.reasons)
+        .map(([reason, count]) => `${reason}=${count}`)
+        .join(', ');
+      lines.push(`-- ATENÇÃO ${table}: ${entity.sqlRejected} registro(s) não elegível(is) para SQL (${reasons})`);
+    }
     if (rows.length === 0) continue;
     const target = SQL_TABLE_TARGETS[table] ?? table;
     const prepared = rows.map((row, index) =>
       prepareSqlRow(table, row, index, bundle.metadata.exportedAt)
     );
-    const json = JSON.stringify(prepared).replace(/'/g, "''");
-    lines.push(`-- ${target} (${rows.length} registros)`);
+    const json = JSON.stringify(prepared);
+    if (json.includes('$duchef_json$') || json.includes('$duchef_do$')) {
+      throw new Error(`Payload contém marcador reservado na tabela ${table}`);
+    }
     lines.push(
-      `INSERT INTO public.${target} SELECT * FROM jsonb_populate_recordset(NULL::public.${target}, '${json}'::jsonb) ON CONFLICT DO NOTHING;`
+      `-- ${target}: source=${entity?.source ?? rows.length} exported=${entity?.exported ?? rows.length} sql_eligible=${rows.length} sql_rejected=${entity?.sqlRejected ?? 0}`
     );
+    lines.push('DO $duchef_do$');
+    lines.push('DECLARE');
+    lines.push('  cols text;');
+    lines.push('  update_cols text;');
+    lines.push(`  json_payload text := $duchef_json$${json}$duchef_json$;`);
+    lines.push('BEGIN');
+    lines.push(
+      `  SELECT string_agg(format('%I', column_name), ', ') INTO cols FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = '${target}' AND (c.column_name = 'id' OR EXISTS (SELECT 1 FROM jsonb_object_keys(json_payload::jsonb -> 0) k WHERE k = c.column_name));`
+    );
+    lines.push(
+      `  SELECT string_agg(format('%I = EXCLUDED.%I', column_name, column_name), ', ') INTO update_cols FROM information_schema.columns c WHERE c.table_schema = 'public' AND c.table_name = '${target}' AND c.column_name <> 'id' AND EXISTS (SELECT 1 FROM jsonb_object_keys(json_payload::jsonb -> 0) k WHERE k = c.column_name);`
+    );
+    lines.push(
+      `  IF cols IS NULL OR update_cols IS NULL THEN RAISE EXCEPTION 'Tabela ${target} sem colunas para upsert'; END IF;`
+    );
+    lines.push(
+      `  EXECUTE 'INSERT INTO public.${target} (' || cols || ') SELECT ' || cols || ' FROM jsonb_populate_recordset(NULL::public.${target}, ' || quote_literal(json_payload) || '::jsonb) ON CONFLICT (id) DO UPDATE SET ' || update_cols;`
+    );
+    lines.push('END $duchef_do$;');
     lines.push('');
   }
   lines.push('COMMIT;', '');
@@ -823,56 +934,105 @@ export function validateExportBundle(bundle: DemoExportBundle): {
 
   if (bundle.metadata.databaseConnected) errors.push('metadata declara banco conectado');
   if (!bundle.metadata.warnings.length) warnings.push('Pacote sem avisos explícitos de ambiente demo');
+  if (!bundle.manifest) {
+    errors.push('manifesto SHA-256 ausente');
+  } else {
+    if (bundle.manifest.checksumAlgorithm !== 'SHA-256') errors.push('manifesto não usa SHA-256');
+    if (bundle.manifest.canonicalization !== 'json-stable-keys-v1') {
+      errors.push('serialização canônica não documentada');
+    }
+    if (bundle.manifest.checksum !== bundleChecksum(bundle)) {
+      errors.push('checksum SHA-256 do manifesto não confere');
+    }
+    for (const [entity, manifest] of Object.entries(bundle.manifest.entities)) {
+      const actual = bundle.collections[entity]?.length ?? 0;
+      if (manifest.source !== actual || manifest.exported !== actual) {
+        errors.push(`${entity}: contagem do manifesto diverge da coleção (${actual})`);
+      }
+      if (manifest.sqlRejected > 0) {
+        warnings.push(`${entity}: ${manifest.sqlRejected} registro(s) fora do SQL (${Object.keys(manifest.reasons).join(', ')})`);
+      }
+    }
+    const rejectionTotal = Object.values(bundle.manifest.entities).reduce(
+      (acc, entity) => acc + entity.sqlRejected,
+      0
+    );
+    if (rejectionTotal !== bundle.manifest.totals.sqlRejected) {
+      errors.push('total de rejeições do manifesto não confere');
+    }
+    if (bundle.manifest.rejections.length !== (bundle.manifest.entities.reviews?.sqlRejected ?? 0)) {
+      errors.push('lista de rejeições de avaliações não confere');
+    }
+  }
   return { ok: errors.length === 0, errors, warnings, counts };
 }
 
+export function subsetExport(bundle: DemoExportBundle, collectionNames: string[]): DemoExportBundle {
+  const collections: Record<string, Record<string, unknown>[]> = {};
+  for (const name of collectionNames) {
+    if (bundle.collections[name]) collections[name] = bundle.collections[name];
+  }
+  const counts = Object.fromEntries(
+    Object.entries(collections).map(([name, rows]) => [name, rows.length])
+  );
+  const manifest = createExportManifest(collections, bundle.metadata.exportedAt);
+  const next: DemoExportBundle = {
+    ...bundle,
+    counts,
+    collections,
+    manifest,
+  };
+  next.manifest.checksum = computeBundleChecksum(next);
+  return next;
+}
+
+export function schemaManifest(bundle: DemoExportBundle): Record<string, unknown> {
+  return {
+    schemaVersion: bundle.metadata.schemaVersion,
+    generatedAt: bundle.metadata.exportedAt,
+    tables: Object.entries(bundle.manifest.entities)
+      .filter(([, entity]) => Boolean(entity.sqlTable))
+      .map(([entity, info]) => ({
+        entity,
+        table: info.sqlTable,
+        source: info.source,
+        exported: info.exported,
+        sqlEligible: info.sqlEligible,
+        sqlRejected: info.sqlRejected,
+      })),
+    futureTables: [
+      'payments','ledger_entries','wallets','commission_rules','refunds','withdrawals',
+      'live_sessions','live_positions','messages','conversation_participants',
+      'delivery_attempts','verification_profiles','verification_documents','consents',
+      'data_export_requests','account_deletion_requests','notifications','booking_items',
+      'proposal_items','recurring_occurrences','contracts','plans','subscriptions',
+    ],
+    note: 'Manifesto de schema; o DDL completo está em database/schema/FULL_SCHEMA.sql.',
+  };
+}
+
+export function manifestToCsv(bundle: DemoExportBundle): string {
+  const rows = Object.entries(bundle.manifest.entities).map(([entity, info]) => ({
+    entity,
+    sql_table: info.sqlTable ?? '',
+    source: info.source,
+    exported: info.exported,
+    sql_eligible: info.sqlEligible,
+    sql_rejected: info.sqlRejected,
+    reasons: Object.entries(info.reasons)
+      .map(([reason, count]) => `${reason}:${count}`)
+      .join('|'),
+  }));
+  return rowsToCsv(rows);
+}
+
 export function bundleChecksum(bundle: DemoExportBundle): string {
-  return checksum(JSON.stringify(bundle.collections));
+  return computeBundleChecksum(bundle);
 }
 
 export function bundleFilename(bundle: DemoExportBundle, extension: string): string {
   const stamp = bundle.metadata.exportedAt.replace(/[:.]/g, '-');
   return `duchef-v4-demo-${stamp}.${extension}`;
-}
-
-/**
- * Save a generated text file. On web it triggers a real download; on native it
- * opens the system share sheet. No file is uploaded anywhere.
- */
-export async function saveTextFile(
-  filename: string,
-  content: string,
-  mimeType: string
-): Promise<'downloaded' | 'shared' | 'unavailable'> {
-  if (Platform.OS === 'web') {
-    try {
-      const globalAny = globalThis as unknown as {
-        document?: Document;
-        Blob?: typeof Blob;
-        URL?: typeof URL;
-      };
-      if (!globalAny.document || !globalAny.Blob || !globalAny.URL) return 'unavailable';
-      const blob = new globalAny.Blob([content], { type: mimeType });
-      const url = globalAny.URL.createObjectURL(blob);
-      const anchor = globalAny.document.createElement('a');
-      anchor.href = url;
-      anchor.download = filename;
-      globalAny.document.body.appendChild(anchor);
-      anchor.click();
-      globalAny.document.body.removeChild(anchor);
-      globalAny.URL.revokeObjectURL(url);
-      return 'downloaded';
-    } catch {
-      return 'unavailable';
-    }
-  }
-  try {
-    const { Share } = await import('react-native');
-    await Share.share({ message: content, title: filename });
-    return 'shared';
-  } catch {
-    return 'unavailable';
-  }
 }
 
 export function exportSummary(bundle: DemoExportBundle): string {

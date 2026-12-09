@@ -1,3 +1,4 @@
+-- DuChef V4 — Supabase RLS (generated; do not edit)
 -- DuChef V4 — Supabase Row Level Security
 -- Uses auth.uid() and profiles.auth_user_id. Run AFTER FULL_SCHEMA.sql.
 -- Helper functions are SECURITY DEFINER so policy evaluation does not recurse.

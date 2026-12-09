@@ -92,6 +92,9 @@ import {
 import { isLiveRelayConfigured } from '@/src/services/live/realtimeTransport';
 import { apiProviders, getProviders } from '@/src/providers';
 import { createInitialV4Store } from '@/src/data/v4Seed';
+import { canonicalJson, sha256Hex } from '@/src/services/sha256';
+import { bundleChecksum, bundleToSql, stableUuid } from '@/src/services/demoExport';
+import { buildLocalSnapshot, parseLocalSnapshot } from '@/src/services/localSnapshot';
 import { ALL_SERVICE_MODALITIES, getModalityRule } from '@/src/services/modalities';
 import {
   buildUserPersonalDataExport,
@@ -1477,6 +1480,88 @@ test('V4 repositório local tipado: entidades, referências e centavos', () => {
   }
   assert.equal(store.loyalty[0].points, 101);
   assert.equal(store.campaigns.filter((campaign) => campaign.status === 'ativa').length >= 3, true);
+});
+
+test('V4 integridade SHA-256, UUID v5 e serialização canônica', () => {
+  assert.equal(
+    sha256Hex('abc'),
+    'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+  );
+  assert.equal(
+    sha256Hex(''),
+    'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
+  );
+  assert.equal(canonicalJson({ b: 1, a: { d: 2, c: 3 } }), '{"a":{"c":3,"d":2},"b":1}');
+  const first = stableUuid('chef', 'chef-1');
+  const second = stableUuid('chef', 'chef-1');
+  assert.equal(first, second);
+  assert.equal(first.length, 36);
+  assert.equal(first[14], '5');
+  assert.ok('89ab'.includes(first[19]));
+  assert.ok(first !== stableUuid('chef', 'chef-2'));
+});
+
+test('V4 snapshot local: checksum SHA-256, prévia e detecção de adulteração', () => {
+  const store = createInitialV4Store();
+  const snapshot = buildLocalSnapshot(store);
+  assert.equal(snapshot.format, 'duchef-local-snapshot-v1');
+  assert.equal(snapshot.checksum.length, 64);
+  const parsed = parseLocalSnapshot(JSON.stringify(snapshot));
+  assert.equal(parsed.ok, true);
+  assert.equal(parsed.counts.companies, 25);
+  assert.equal(parsed.counts.events, 40);
+  const tampered = JSON.parse(JSON.stringify(snapshot));
+  tampered.store.companies[0].name = 'Adulterada';
+  const rejected = parseLocalSnapshot(tampered);
+  assert.equal(rejected.ok, false);
+  assert.ok(rejected.errors.some((error) => error.includes('Checksum')));
+  assert.equal(parseLocalSnapshot('{ inválido').ok, false);
+});
+
+test('V4 SQL exporta manifesto, rejeições explícitas e upsert por id', () => {
+  const timestamp = '2026-12-09T00:00:00.000Z';
+  const bundle = {
+    metadata: {
+      app: 'DuChef' as const,
+      version: '4.0.0-offline',
+      schemaVersion: '4.0.0-demo',
+      exportedAt: timestamp,
+      environment: 'offline-demo' as const,
+      databaseConnected: false as const,
+      warnings: ['demo'],
+    },
+    idMap: {},
+    counts: { profiles: 1, reviews: 1 },
+    collections: {
+      profiles: [
+        { id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Pessoa Demo', email: 'demo@exemplo.com.br', role: 'client' },
+      ],
+      reviews: [
+        { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', chef_id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc' },
+      ],
+    },
+    manifest: {
+      generatedAt: timestamp,
+      canonicalization: 'json-stable-keys-v1' as const,
+      checksumAlgorithm: 'SHA-256' as const,
+      checksum: '',
+      entities: {
+        profiles: { source: 1, exported: 1, sqlEligible: 1, sqlRejected: 0, reasons: {}, sqlTable: 'profiles' },
+        reviews: { source: 1, exported: 1, sqlEligible: 0, sqlRejected: 1, reasons: { sem_booking_id_elegivel: 1 }, sqlTable: 'reviews' },
+      },
+      rejections: [
+        { entity: 'reviews', id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', reason: 'sem_booking_id_elegivel' },
+      ],
+      totals: { source: 2, exported: 2, sqlEligible: 1, sqlRejected: 1 },
+    },
+  };
+  bundle.manifest.checksum = bundleChecksum(bundle as never);
+  const sql = bundleToSql(bundle as never);
+  assert.ok(sql.includes('manifest_checksum:'));
+  assert.ok(sql.includes('ON CONFLICT (id) DO UPDATE SET'));
+  assert.ok(sql.includes('ATENÇÃO reviews: 1 registro(s) não elegível(is) para SQL'));
+  assert.ok(!sql.includes('ON CONFLICT DO NOTHING'));
+  assert.ok(bundle.manifest.checksum.length === 64);
 });
 
 test('V4 matriz de permissões administrativas por recurso e ação', () => {

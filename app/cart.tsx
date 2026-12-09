@@ -52,7 +52,7 @@ export default function CartScreen() {
     orders,
     placeOrder,
   } = useCart();
-  const { addCartOrder } = useDemoData();
+  const { addCartOrder, couriers, assignDelivery } = useDemoData();
 
   const [step, setStep] = useState<Step>('cart');
   const [couponInput, setCouponInput] = useState('');
@@ -120,7 +120,7 @@ export default function CartScreen() {
     });
     // V4: mirror the demo checkout into the shared local repository so Admin,
     // client history and migration exports see the same order.
-    addCartOrder({
+    const v4Order = addCartOrder({
       code,
       clientName: userProfile.name,
       city: userProfile.city,
@@ -140,6 +140,18 @@ export default function CartScreen() {
       status: 'confirmado',
       notes: orderNotes || 'Pedido criado na sacola demo.',
     });
+    if (fulfillmentMode !== 'retirada') {
+      const courier = couriers.find((item) => item.status === 'disponivel') ?? couriers[0];
+      if (courier) {
+        const pin = String(1000 + (code.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0) % 9000));
+        assignDelivery({
+          orderCode: v4Order.code,
+          courierId: courier.id,
+          city: userProfile.city,
+          pin,
+        });
+      }
+    }
     setPlacedCode(code);
     setStep('success');
     showToast('Pedido demonstrativo confirmado', code, 'success');

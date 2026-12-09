@@ -11,6 +11,7 @@ import {
   StatusPill,
 } from '@/src/components/ui/CleanPrimitives';
 import { useDuChef } from '@/src/store/DuChefContext';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { Fonts, formatDateBR, Radii } from '@/src/theme/tokens';
 import { SafetyIncident } from '@/src/types/duchef';
 
@@ -60,6 +61,7 @@ export default function HelpCenterScreen() {
     reportSafetyIncident,
     showToast,
   } = useDuChef();
+  const { ticketMessages } = useDemoData();
 
   const activeChef = chefs.find((c) => c.id === proSettings.activeChefId);
   const visibleBookings =
@@ -241,6 +243,11 @@ export default function HelpCenterScreen() {
                 <Text style={[styles.sub, { color: palette.textMuted }]}>
                   {tk.requester} · {tk.date}
                 </Text>
+                {ticketMessages.filter((message) => message.ticketId === tk.id && !message.internal).slice(-1).map((message) => (
+                  <Text key={message.id} style={[styles.sub, { color: palette.textSecondary }]}>
+                    Suporte: {message.text}
+                  </Text>
+                ))}
               </View>
             ))}
             {disputes.map((d) => (

@@ -11,7 +11,8 @@ import {
 import { Button, StatusPill } from '@/src/components/ui/CleanPrimitives';
 import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { canAdminPerform } from '@/src/services/privacyAndAudit';
-import { rowsToCsv, saveTextFile } from '@/src/services/demoExport';
+import { rowsToCsv } from '@/src/services/demoExport';
+import { saveTextFile } from '@/src/services/fileSave';
 import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
