@@ -44,3 +44,6 @@ yarn-error.*
 # Playwright artifacts
 test-results/
 playwright-report/
+
+# Local Android bundle from premium QA
+dist-android/

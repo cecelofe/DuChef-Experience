@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiveMapView } from '@/src/components/live/LiveMapView';
-import { AdminBarChart } from '@/src/components/admin/AdminUI';
+import { PremiumAdminDashboard } from '@/src/premium/screens/AdminDashboard';
 import { CompaniesModule } from '@/src/components/admin/modules/CompaniesModule';
 import { CouriersModule } from '@/src/components/admin/modules/CouriersModule';
 import { DataMigrationModule } from '@/src/components/admin/modules/DataMigrationModule';
@@ -32,13 +32,12 @@ import {
 } from '@/src/components/ui/CleanPrimitives';
 import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { ALL_SERVICE_MODALITIES } from '@/src/services/modalities';
-import { fromCents, toCents } from '@/src/services/pricing';
+import { fromCents } from '@/src/services/pricing';
 import { canAdminAccessModule } from '@/src/services/privacyAndAudit';
 import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { AdminRole } from '@/src/types/duchef';
-import { getRelativeIsoDate } from '@/src/utils/dates';
 
 type AdminModule =
   | 'overview'
@@ -126,22 +125,6 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
 ];
 
 /** Grouped navigation keeps every module scannable instead of one long list. */
-const OVERVIEW_PERIODS = [
-  { id: '30', label: '30 dias', cutoff: getRelativeIsoDate(-30) },
-  { id: '90', label: '90 dias', cutoff: getRelativeIsoDate(-90) },
-  { id: '365', label: '12 meses', cutoff: getRelativeIsoDate(-365) },
-  { id: 'all', label: 'Tudo', cutoff: '' },
-];
-
-const MONTH_KEYS = Array.from({ length: 6 }, (_, index) => {
-  const date = new Date();
-  date.setMonth(date.getMonth() - (5 - index));
-  return {
-    key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`,
-    label: date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
-  };
-});
-
 const MODULE_GROUPS: { label: string; ids: AdminModule[] }[] = [
   {
     label: 'Operação',
@@ -232,9 +215,6 @@ export default function AdminSaaSScreen() {
   const [newCouponVal, setNewCouponVal] = useState('15');
   const [newCouponType, setNewCouponType] = useState<'percent' | 'fixed'>('percent');
   const [commInput, setCommInput] = useState(String(platformSettings.commissionPercent));
-  const [overviewPeriod, setOverviewPeriod] = useState('all');
-  const [overviewCity, setOverviewCity] = useState('all');
-  const [overviewFlow, setOverviewFlow] = useState('all');
 
   const pendingChefs = useMemo(
     () => chefs.filter((c) => c.approvalStatus === 'pending'),
@@ -244,71 +224,25 @@ export default function AdminSaaSScreen() {
     () => bookings.filter((b) => b.status !== 'cancelado'),
     [bookings]
   );
-  const overviewCities = useMemo(
-    () => Array.from(new Set(chefs.map((c) => c.city))).sort(),
-    [chefs]
-  );
-  const overviewBookings = useMemo(() => {
-    const cutoff = OVERVIEW_PERIODS.find((p) => p.id === overviewPeriod)?.cutoff ?? '';
-    return activeBookingsList.filter((booking) => {
-      if (cutoff && booking.date < cutoff) return false;
-      const chef = chefs.find((c) => c.id === booking.chefId);
-      if (overviewCity !== 'all' && chef?.city !== overviewCity) return false;
-      if (overviewFlow !== 'all' && (booking.flowKind ?? 'presencial') !== overviewFlow) return false;
-      return true;
-    });
-  }, [activeBookingsList, overviewPeriod, overviewCity, overviewFlow, chefs]);
   const gmvTotalCents = useMemo(
-    () => overviewBookings.reduce((acc, b) => acc + b.totalPriceCents, 0),
-    [overviewBookings]
+    () => activeBookingsList.reduce((acc, b) => acc + b.totalPriceCents, 0),
+    [activeBookingsList]
   );
   const commissionsTotalCents = useMemo(
     () =>
-      overviewBookings.reduce(
+      activeBookingsList.reduce(
         (acc, b) => acc + b.platformCommissionCents + b.platformFeeCents - b.discountAmountCents,
         0
       ),
-    [overviewBookings]
+    [activeBookingsList]
   );
   const chefNetTotalCents = useMemo(
-    () => overviewBookings.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
-    [overviewBookings]
+    () => activeBookingsList.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
+    [activeBookingsList]
   );
-  const overviewMonthly = useMemo(
-    () =>
-      MONTH_KEYS.map((month) => ({
-        label: month.label,
-        value:
-          overviewBookings
-            .filter((b) => b.date.startsWith(month.key))
-            .reduce((acc, b) => acc + b.totalPriceCents, 0) / 100,
-      })),
-    [overviewBookings]
-  );
-  const overviewStatus = useMemo(
-    () =>
-      Object.entries(
-        overviewBookings.reduce<Record<string, number>>((acc, booking) => {
-          acc[booking.status] = (acc[booking.status] ?? 0) + 1;
-          return acc;
-        }, {})
-      )
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 6)
-        .map(([status, count]) => ({ label: status.slice(0, 8), value: count })),
-    [overviewBookings]
-  );
-  const averageTicket = overviewBookings.length
-    ? gmvTotalCents / overviewBookings.length / 100
-    : 0;
   const gmvTotal = fromCents(gmvTotalCents);
   const commissionsTotal = fromCents(Math.max(0, commissionsTotalCents));
   const chefNetTotal = fromCents(chefNetTotalCents);
-  const payoutsPendingTotal = fromCents(
-    payouts
-      .filter((p) => p.status === 'pendente')
-      .reduce((acc, p) => acc + toCents(p.netAmount), 0)
-  );
 
   const q = search.trim().toLowerCase();
 
@@ -489,139 +423,7 @@ export default function AdminSaaSScreen() {
             <View style={styles.mainInner}>
               {/* 1. VISÃO GERAL */}
               {mod === 'overview' ? (
-                <View style={styles.gap16}>
-                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.cardHead, { color: palette.text }]}>Recorte executivo</Text>
-                    <Divider />
-                    <View style={{ padding: 12, gap: 8 }}>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                        {OVERVIEW_PERIODS.map((period) => (
-                          <Chip
-                            key={period.id}
-                            label={period.label}
-                            selected={overviewPeriod === period.id}
-                            onPress={() => setOverviewPeriod(period.id)}
-                          />
-                        ))}
-                      </ScrollView>
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-                        <Chip label="Todas as cidades" selected={overviewCity === 'all'} onPress={() => setOverviewCity('all')} />
-                        {overviewCities.slice(0, 10).map((city) => (
-                          <Chip key={city} label={city} selected={overviewCity === city} onPress={() => setOverviewCity(city)} />
-                        ))}
-                      </ScrollView>
-                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                        <Chip label="Todas as modalidades" selected={overviewFlow === 'all'} onPress={() => setOverviewFlow('all')} />
-                        <Chip label="Presencial" selected={overviewFlow === 'presencial'} onPress={() => setOverviewFlow('presencial')} />
-                        <Chip label="Entrega" selected={overviewFlow === 'entrega'} onPress={() => setOverviewFlow('entrega')} />
-                      </View>
-                    </View>
-                  </View>
-
-                  <View style={styles.kpiRow}>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Volume total (GMV)</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(gmvTotal)}</Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>
-                        Comissões ({platformSettings.commissionPercent}%)
-                      </Text>
-                      <Text style={[styles.kpiVal, { color: palette.primary }]}>
-                        {formatBRL(commissionsTotal)}
-                      </Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Profissionais ativos</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>
-                        {chefs.filter((c) => c.approvalStatus === 'approved').length}/{chefs.length}
-                      </Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Repasses pendentes</Text>
-                      <Text style={[styles.kpiVal, { color: palette.warning }]}>
-                        {formatBRL(payoutsPendingTotal)}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.kpiRow}>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Ticket médio filtrado</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(averageTicket)}</Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Reservas no recorte</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>{overviewBookings.length}</Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Cancelamentos</Text>
-                      <Text style={[styles.kpiVal, { color: palette.danger }]}>{cancelledBookings.length}</Text>
-                    </View>
-                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.sub, { color: palette.textMuted }]}>Clientes ativos</Text>
-                      <Text style={[styles.kpiVal, { color: palette.text }]}>
-                        {adminClients.filter((client) => client.status === 'ativo').length}/{adminClients.length}
-                      </Text>
-                    </View>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
-                    <View style={[styles.tableCard, { flexGrow: 1, flexBasis: 360, backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.cardHead, { color: palette.text }]}>GMV por mês (recorte)</Text>
-                      <AdminBarChart data={overviewMonthly} />
-                    </View>
-                    <View style={[styles.tableCard, { flexGrow: 1, flexBasis: 300, backgroundColor: palette.surface, borderColor: palette.border }]}>
-                      <Text style={[styles.cardHead, { color: palette.text }]}>Distribuição por status</Text>
-                      <AdminBarChart data={overviewStatus} valuePrefix="#" />
-                    </View>
-                  </View>
-
-                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.cardHead, { color: palette.text }]}>Pendências prioritárias</Text>
-                    <Divider />
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.cellTxt, { color: palette.text }]}>
-                        {pendingChefs.length} profissionais aguardando verificação
-                      </Text>
-                      <Button label="Revisar" size="sm" onPress={() => setMod('verification')} />
-                    </View>
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.cellTxt, { color: palette.text }]}>
-                        {payouts.filter((p) => p.status === 'pendente').length} repasses demonstrativos pendentes
-                      </Text>
-                      <Button label="Ver repasses" size="sm" variant="outline" onPress={() => setMod('payouts')} />
-                    </View>
-                    <View style={styles.rowBetween}>
-                      <Text style={[styles.cellTxt, { color: palette.text }]}>
-                        {supportTickets.filter((t) => t.status === 'aberto').length} chamados de suporte abertos
-                      </Text>
-                      <Button label="Abrir suporte" size="sm" variant="outline" onPress={() => setMod('support')} />
-                    </View>
-                  </View>
-
-                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                    <Text style={[styles.cardHead, { color: palette.text }]}>Transações recentes (Demo)</Text>
-                    <Divider />
-                    {bookings.slice(0, 5).map((bk) => {
-                      const chef = chefs.find((c) => c.id === bk.chefId);
-                      return (
-                        <View key={bk.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={[styles.cellTitle, { color: palette.text }]}>
-                              {bk.code} · {bk.clientName}
-                            </Text>
-                            <Text style={[styles.sub, { color: palette.textMuted }]}>
-                              {chef?.name} · Taxa {formatBRL(bk.platformFee)}
-                            </Text>
-                          </View>
-                          <StatusPill label={BOOKING_LABEL[bk.status] ?? bk.status} tone="neutral" />
-                          <Text style={[styles.cellTitle, { color: palette.primary }]}>{formatBRL(bk.totalPrice)}</Text>
-                        </View>
-                      );
-                    })}
-                  </View>
-                </View>
+                <PremiumAdminDashboard onNavigate={(module) => setMod(module as AdminModule)} />
               ) : null}
 
               {/* 2. CLIENTES */}
