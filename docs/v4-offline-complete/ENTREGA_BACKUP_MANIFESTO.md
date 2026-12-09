@@ -37,9 +37,9 @@
 
 ## Commits/tag/PR
 
-- Commit e PR: consulte a descrição do PR e a resposta de entrega desta sessão.
-- Tag sugerida: `duchef-v4-offline-admin-sql`.
-- PR aberto sem merge automático; base `quality/duchef-v3-5-final-gate`.
+- Commit da entrega: `5c87c661fff45f169c6ee065ead5b0db94569b59`.
+- Tag: `duchef-v4-offline-admin-sql`.
+- PR: [#6](https://github.com/cecelofe/DuChef-Experience/pull/6), aberto sem merge automático; base `quality/duchef-v3-5-final-gate`.
 
 ## Limitações
 
