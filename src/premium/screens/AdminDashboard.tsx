@@ -170,7 +170,7 @@ export function PremiumAdminDashboard({ onNavigate }: { onNavigate: (module: str
             <Text style={[styles.panelSubtitle, { color: theme.textMuted }]}>Ações que pedem atenção agora</Text>
           </View>
           <Pressable onPress={() => onNavigate('audit')} accessibilityLabel="Abrir auditoria">
-            <Text style={[styles.link, { color: theme.primary }]}>Auditoria</Text>
+            <Text style={[styles.link, { color: theme.primary }]}>Ver trilha</Text>
           </Pressable>
         </View>
         <View style={{ gap: 8 }}>
