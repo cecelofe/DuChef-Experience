@@ -17,7 +17,7 @@ Data: 2026-12-09
 - [x] 8. Pacote SQL (não executado)
 - [x] 9. Exportação/validação/dry-run
 - [x] 10. Testes (24 unit, 32 E2E, 47 cenários)
-- [ ] 11. ZIP, backup, push e PR (em fechamento)
+- [x] 11. ZIP, backup, push e PR — commit `2569cff`, tag `duchef-v4-offline-admin-sql`, PR #6
 
 ## Validações executadas
 
