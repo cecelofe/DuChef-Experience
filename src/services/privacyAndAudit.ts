@@ -15,7 +15,11 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'verification',
     'services',
     'bookings',
+    'orders',
     'deliveries',
+    'couriers',
+    'events_teams',
+    'companies',
     'live_map',
     'finance',
     'commissions',
@@ -24,6 +28,8 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'refunds',
     'coupons',
     'categories',
+    'catalog',
+    'marketing',
     'reviews',
     'support',
     'reports',
@@ -31,6 +37,7 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'audit',
     'security',
     'settings',
+    'data_migration',
   ],
   operacoes: [
     'overview',
@@ -39,14 +46,21 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'verification',
     'services',
     'bookings',
+    'orders',
     'deliveries',
+    'couriers',
+    'events_teams',
+    'companies',
     'live_map',
     'categories',
+    'catalog',
     'support',
+    'data_migration',
   ],
   financeiro: [
     'overview',
     'bookings',
+    'orders',
     'finance',
     'commissions',
     'payouts',
@@ -54,13 +68,51 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'refunds',
     'coupons',
     'audit',
+    'data_migration',
   ],
+  atendimento: [
+    'overview',
+    'clients',
+    'orders',
+    'reviews',
+    'support',
+    'reports',
+    'disputes',
+    'bookings',
+  ],
+  marketing: [
+    'overview',
+    'marketing',
+    'categories',
+    'catalog',
+    'reviews',
+    'coupons',
+    'clients',
+  ],
+  verificacao: [
+    'overview',
+    'verification',
+    'chefs',
+    'security',
+    'audit',
+  ],
+  seguranca: [
+    'overview',
+    'security',
+    'audit',
+    'reports',
+    'disputes',
+    'live_map',
+    'data_migration',
+  ],
+  auditoria: ['overview', 'audit', 'security', 'data_migration'],
   suporte_seguranca: [
     'overview',
     'clients',
     'chefs',
     'verification',
     'bookings',
+    'orders',
     'deliveries',
     'reviews',
     'support',
@@ -70,6 +122,78 @@ export const ADMIN_ROLE_MODULES: Record<AdminRole, string[]> = {
     'security',
   ],
 };
+
+export type AdminResource =
+  | 'clients'
+  | 'chefs'
+  | 'verification'
+  | 'catalog'
+  | 'orders'
+  | 'deliveries'
+  | 'couriers'
+  | 'events'
+  | 'teams'
+  | 'companies'
+  | 'finance'
+  | 'coupons'
+  | 'marketing'
+  | 'reviews'
+  | 'support'
+  | 'settings'
+  | 'data_migration';
+
+export type AdminAction = 'read' | 'create' | 'update' | 'delete' | 'approve' | 'export';
+
+const ROLE_ACTIONS: Record<
+  AdminRole,
+  { resources: AdminResource[] | 'all'; actions: AdminAction[] | 'all' }
+> = {
+  super_admin: { resources: 'all', actions: 'all' },
+  operacoes: {
+    resources: ['clients', 'chefs', 'orders', 'deliveries', 'couriers', 'events', 'teams', 'companies', 'catalog'],
+    actions: ['read', 'create', 'update', 'export'],
+  },
+  financeiro: {
+    resources: ['orders', 'finance', 'coupons', 'data_migration'],
+    actions: ['read', 'update', 'approve', 'export'],
+  },
+  atendimento: {
+    resources: ['clients', 'orders', 'reviews', 'support', 'deliveries'],
+    actions: ['read', 'create', 'update', 'export'],
+  },
+  marketing: {
+    resources: ['marketing', 'catalog', 'coupons', 'reviews'],
+    actions: ['read', 'create', 'update', 'export'],
+  },
+  verificacao: {
+    resources: ['verification', 'chefs'],
+    actions: ['read', 'update', 'approve'],
+  },
+  seguranca: {
+    resources: ['verification', 'support', 'reviews', 'companies', 'data_migration'],
+    actions: ['read', 'update', 'export'],
+  },
+  auditoria: {
+    resources: 'all',
+    actions: ['read', 'export'],
+  },
+  suporte_seguranca: {
+    resources: ['clients', 'chefs', 'verification', 'orders', 'support', 'reviews', 'companies'],
+    actions: ['read', 'update', 'export'],
+  },
+};
+
+/** Demo RBAC action matrix. Never a substitute for backend authorization/RLS. */
+export function canAdminPerform(
+  adminRole: AdminRole,
+  resource: AdminResource,
+  action: AdminAction
+): boolean {
+  const rule = ROLE_ACTIONS[adminRole] ?? ROLE_ACTIONS.super_admin;
+  const resourceAllowed = rule.resources === 'all' || rule.resources.includes(resource);
+  const actionAllowed = rule.actions === 'all' || rule.actions.includes(action);
+  return resourceAllowed && actionAllowed;
+}
 
 export function canAdminAccessModule(adminRole: AdminRole, moduleId: string): boolean {
   const allowed = ADMIN_ROLE_MODULES[adminRole] ?? ADMIN_ROLE_MODULES.super_admin;

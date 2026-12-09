@@ -24,6 +24,7 @@ import { DEMO_LOCATIONS } from '@/src/data/seed';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { useCart } from '@/src/store/CartContext';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Chef } from '@/src/types/duchef';
@@ -45,6 +46,7 @@ export default function ClientHomeScreen() {
     showToast,
   } = useDuChef();
   const { itemCount } = useCart();
+  const { campaigns } = useDemoData();
 
   const [search, setSearch] = useState('');
   const [locationModal, setLocationModal] = useState(false);
@@ -114,6 +116,20 @@ export default function ClientHomeScreen() {
   const unreadNotifications = clientNotifications.filter((n) => !n.read).length;
 
   const offers = useMemo(() => coupons.filter((c) => c.active).slice(0, 3), [coupons]);
+
+  const activeCampaign = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    return campaigns
+      .filter(
+        (campaign) =>
+          campaign.status === 'ativa' &&
+          campaign.startDate <= today &&
+          campaign.endDate >= today &&
+          (campaign.segmentCity === 'Todas' ||
+            campaign.segmentCity.toLowerCase() === userProfile.city.toLowerCase())
+      )
+      .sort((a, b) => a.priority - b.priority)[0];
+  }, [campaigns, userProfile.city]);
 
   const handleSearchSubmit = () => {
     router.push({
@@ -252,6 +268,33 @@ export default function ClientHomeScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Marketing campaign managed in Admin → Campanhas */}
+        {activeCampaign ? (
+          <Pressable
+            onPress={() => router.push(activeCampaign.route as never)}
+            accessibilityRole="button"
+            style={[
+              styles.campaignBanner,
+              { backgroundColor: palette.primarySoft, borderColor: palette.primary },
+            ]}
+          >
+            <View style={[styles.campaignIcon, { backgroundColor: palette.primary }]}>
+              <Ionicons name="megaphone-outline" size={20} color={palette.primaryText} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+              <Text style={[styles.campaignKicker, { color: palette.primary }]}>DESTAQUE DEMONSTRATIVO</Text>
+              <Text style={[styles.campaignTitle, { color: palette.text }]}>{activeCampaign.title}</Text>
+              <Text style={[styles.campaignSubtitle, { color: palette.textSecondary }]} numberOfLines={2}>
+                {activeCampaign.subtitle}
+              </Text>
+            </View>
+            <View style={styles.campaignCta}>
+              <Text style={[styles.campaignCtaTxt, { color: palette.primary }]}>{activeCampaign.ctaLabel}</Text>
+              <Ionicons name="arrow-forward" size={15} color={palette.primary} />
+            </View>
+          </Pressable>
+        ) : null}
 
         {/* Active orders */}
         {activeBookings.length > 0 ? (
@@ -741,6 +784,26 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
   },
   searchGroup: { gap: 10 },
+  campaignBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: Radii.lg,
+    borderWidth: 1,
+  },
+  campaignIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  campaignKicker: { fontFamily: Fonts.bold, fontSize: 10.5, letterSpacing: 0.8 },
+  campaignTitle: { fontFamily: Fonts.bold, fontSize: 16.5 },
+  campaignSubtitle: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 17 },
+  campaignCta: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  campaignCtaTxt: { fontFamily: Fonts.semiBold, fontSize: 12.5 },
   searchBar: {
     flexDirection: 'row',
     alignItems: 'center',

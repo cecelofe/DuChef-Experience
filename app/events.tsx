@@ -14,6 +14,7 @@ import { SemanticIcon, GastronomyIconName } from '@/src/components/ui/Gastronomy
 import { PageHeader, ResponsiveGrid, ScreenScroll, SectionCard, StatTile } from '@/src/components/ui/Layout';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { calculateBookingPrice } from '@/src/services/pricing';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { Chef } from '@/src/types/duchef';
@@ -89,6 +90,7 @@ export default function EventsScreen() {
   const params = useLocalSearchParams<{ mode?: string }>();
   const { isDesktop } = useResponsive();
   const { palette, chefs, userProfile, requestQuote, showToast } = useDuChef();
+  const { createEvent, createTeam, updateEvent } = useDemoData();
 
   const [eventKind, setEventKind] = useState<EventKind>(
     params.mode === 'company' ? 'corporativo' : params.mode === 'team' ? 'casamento' : 'aniversario'
@@ -103,6 +105,7 @@ export default function EventsScreen() {
   const [approver, setApprover] = useState('Marina (gestora demo)');
   const [approvalState, setApprovalState] = useState<'pendente' | 'aprovado'>('pendente');
   const [quotesCreated, setQuotesCreated] = useState(0);
+  const [savedEventCode, setSavedEventCode] = useState<string | null>(null);
 
   const kindMeta = EVENT_KIND_META[eventKind];
 
@@ -188,9 +191,52 @@ export default function EventsScreen() {
       });
     });
     setQuotesCreated(eligible.length);
+
+    // V4: persist the event and its team in the shared local repository.
+    const event = createEvent({
+      kind: eventKind,
+      title: `${kindMeta.label} · ${guests} convidados`,
+      clientName: userProfile.name,
+      companyId: params.mode === 'company' ? undefined : undefined,
+      city: userProfile.city,
+      date,
+      time: '19:00',
+      guests,
+      budgetCents: totalCents,
+      status: 'planejado',
+      notes: `Orçamentos demo gerados para ${eligible.length} profissional(is).`,
+    });
+    const team = createTeam({
+      eventId: event.id,
+      leadChefId: eligible[0]?.id ?? selectedChefs[0]?.id ?? chefs[0]?.id ?? 'chef-1',
+      roles: [
+        ...eligible.map((chef, index) => ({
+          id: `role-chef-${index}-${event.id}`,
+          role: index === 0 ? 'Chef líder' : 'Chef',
+          professionalId: chef.id,
+          professionalName: chef.name,
+          status: 'confirmado' as const,
+          feeCents: Math.round(chef.startingPrice * 100 * guests),
+        })),
+        ...supportRoles.map((roleId, index) => {
+          const spec = SUPPORT_ROLES.find((roleSpec) => roleSpec.id === roleId);
+          return {
+            id: `role-support-${index}-${event.id}`,
+            role: spec?.label ?? roleId,
+            professionalName: `${spec?.label ?? roleId} (equipe demo)`,
+            status: 'confirmado' as const,
+            feeCents: (spec?.flatFee ?? 250) * 100,
+          };
+        }),
+      ],
+      status: 'formacao',
+    });
+    updateEvent(event.id, { teamId: team.id });
+    setSavedEventCode(event.code);
+
     showToast(
       `${eligible.length} orçamento(s) de equipe criado(s)`,
-      'As propostas aparecem em Pedidos e no chat com cada profissional.',
+      `Evento ${event.code} salvo na base demo com equipe persistida.`,
       'success'
     );
   };
@@ -413,6 +459,7 @@ export default function EventsScreen() {
                 <Ionicons name="checkmark-circle" size={20} color={palette.success} />
                 <Text style={[styles.hint, { color: palette.success, flex: 1 }]}>
                   {quotesCreated} proposta(s) demonstrativas criadas. Abra Pedidos para comparar e aceitar.
+                  {savedEventCode ? ` Evento ${savedEventCode} e equipe salvos localmente.` : ''}
                 </Text>
                 <Button label="Ver pedidos" size="sm" variant="outline" onPress={() => router.push('/client/bookings')} />
               </View>

@@ -10,15 +10,9 @@ import {
 import { SemanticIcon } from '@/src/components/ui/GastronomyIcon';
 import { PageHeader, ResponsiveGrid, ScreenScroll, SectionCard, StatTile } from '@/src/components/ui/Layout';
 import { useResponsive } from '@/src/hooks/useResponsive';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, Radii } from '@/src/theme/tokens';
-
-interface GiftCard {
-  code: string;
-  amountCents: number;
-  to: string;
-  createdAt: string;
-}
 
 const CLUB_TIERS = [
   {
@@ -45,21 +39,34 @@ export default function BenefitsScreen() {
   const router = useRouter();
   const { isDesktop } = useResponsive();
   const { palette, userProfile, bookings, coupons, showToast } = useDuChef();
+  const {
+    giftCards: allGiftCards,
+    loyalty,
+    issueGiftCard,
+    redeemGiftCard,
+    redeemLoyaltyPoints,
+  } = useDemoData();
 
   const [giftAmount, setGiftAmount] = useState('100');
   const [giftTo, setGiftTo] = useState('');
-  const [giftCards, setGiftCards] = useState<GiftCard[]>([]);
   const [selectedTier, setSelectedTier] = useState('premium');
+  const giftCards = allGiftCards.filter(
+    (card) => card.recipientName === userProfile.name
+  );
+  const loyaltyAccount = loyalty.find((account) => account.ownerName === userProfile.name);
 
   // Points are calculated only from the demo client's own completed bookings.
   const completed = bookings.filter(
     (b) => b.clientName === userProfile.name && b.status === 'concluido'
   );
-  const points = completed.reduce(
+  const bookingPoints = completed.reduce(
     (acc, b) => acc + Math.floor(b.totalPriceCents / 1000),
     0
   );
-  const tier = points >= 500 ? 'Diamante' : points >= 150 ? 'Ouro' : points >= 50 ? 'Prata' : 'Bronze';
+  const points = loyaltyAccount?.points ?? bookingPoints;
+  const tier =
+    loyaltyAccount?.level ??
+    (points >= 500 ? 'Diamante' : points >= 150 ? 'Ouro' : points >= 50 ? 'Prata' : 'Bronze');
   const referralCode = useMemo(() => {
     const base = userProfile.name
       .normalize('NFD')
@@ -80,13 +87,11 @@ export default function BenefitsScreen() {
       showToast('Informe o destinatário', 'O nome é usado apenas neste dispositivo.', 'warning');
       return;
     }
-    const card: GiftCard = {
-      code: `VALE-${Date.now().toString().slice(-8)}`,
+    const card = issueGiftCard({
       amountCents: Math.round(parsed * 100),
-      to: giftTo.trim(),
-      createdAt: new Date().toISOString(),
-    };
-    setGiftCards((prev) => [card, ...prev]);
+      recipientName: giftTo.trim(),
+      recipientEmail: `${giftTo.trim().toLowerCase().replace(/\s+/g, '.')}@exemplo.com.br`,
+    });
     setGiftTo('');
     showToast('Vale-presente demonstrativo gerado', card.code, 'success');
   };
@@ -197,8 +202,24 @@ export default function BenefitsScreen() {
                 >
                   <Text style={[styles.couponCode, { color: palette.primary }]}>{card.code}</Text>
                   <Text style={[styles.hint, { color: palette.textSecondary }]}>
-                    {formatBRL(card.amountCents / 100)} para {card.to} · não é um crédito real
+                    Saldo {formatBRL(card.balanceCents / 100)} de {formatBRL(card.amountCents / 100)} para{' '}
+                    {card.recipientName} · não é um crédito real
                   </Text>
+                  {card.status === 'ativo' && card.balanceCents >= 2000 ? (
+                    <Button
+                      label="Resgatar R$ 20 (demo)"
+                      size="sm"
+                      variant="outline"
+                      onPress={() => {
+                        const ok = redeemGiftCard(card.code, 2000);
+                        showToast(
+                          ok ? 'Resgate demonstrativo' : 'Resgate indisponível',
+                          ok ? 'Saldo atualizado localmente.' : 'Verifique o saldo do vale.',
+                          ok ? 'success' : 'warning'
+                        );
+                      }}
+                    />
+                  ) : null}
                 </View>
               ))}
             </SectionCard>
@@ -222,6 +243,43 @@ export default function BenefitsScreen() {
               <Button label="Exportar resumo comercial" variant="outline" icon="share-outline" onPress={exportSummary} />
             </SectionCard>
           </ResponsiveGrid>
+        </View>
+
+        <View style={{ marginTop: 12 }}>
+          <SectionCard title="Extrato de fidelidade" subtitle="Ledger local de pontos demonstrativo" icon="fidelidade">
+            <View style={styles.wrapRow}>
+              <StatusPill label={`${points} pontos`} tone="primary" />
+              <StatusPill label={`Nível ${tier}`} tone="success" />
+            </View>
+            <Button
+              label="Resgatar 50 pontos (demo)"
+              size="sm"
+              variant="outline"
+              disabled={!loyaltyAccount || points < 50}
+              onPress={() => {
+                if (!loyaltyAccount) return;
+                const ok = redeemLoyaltyPoints(loyaltyAccount.id, 50, 'Resgate de benefício demo');
+                showToast(
+                  ok ? 'Pontos resgatados' : 'Saldo insuficiente',
+                  ok ? 'O ledger local foi atualizado.' : 'Acumule mais pontos na demonstração.',
+                  ok ? 'success' : 'warning'
+                );
+              }}
+            />
+            {(loyaltyAccount?.entries ?? []).slice(0, 6).map((entry) => (
+              <View key={entry.id} style={styles.orderRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.orderCode, { color: palette.text }]}>{entry.reason}</Text>
+                  <Text style={[styles.hint, { color: palette.textMuted }]}>
+                    {entry.date} · {entry.type}
+                  </Text>
+                </View>
+                <Text style={[styles.orderTotal, { color: entry.type === 'resgate' ? palette.danger : palette.success }]}>
+                  {entry.type === 'resgate' ? '-' : '+'}{entry.points}
+                </Text>
+              </View>
+            ))}
+          </SectionCard>
         </View>
 
         <View style={{ marginTop: 12 }}>
@@ -302,7 +360,18 @@ export default function BenefitsScreen() {
 
 const styles = StyleSheet.create({
   hint: { fontFamily: Fonts.regular, fontSize: 12.5, lineHeight: 18 },
+  wrapRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   label: { fontFamily: Fonts.semiBold, fontSize: 13.5 },
+  orderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(128,128,128,0.25)',
+  },
+  orderCode: { fontFamily: Fonts.semiBold, fontSize: 13 },
+  orderTotal: { fontFamily: Fonts.bold, fontSize: 13.5 },
   couponRow: {
     flexDirection: 'row',
     alignItems: 'center',

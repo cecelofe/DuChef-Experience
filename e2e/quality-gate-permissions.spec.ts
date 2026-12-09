@@ -53,7 +53,7 @@ test.describe('Quality Gate — permissões e segregação', () => {
       (b) => b.clientName === INITIAL_USER_PROFILE.name && b.status === 'concluido'
     ).reduce((acc, b) => acc + Math.floor(b.totalPriceCents / 1000), 0);
     await page.goto('/benefits');
-    await expect(page.getByText('Pontos demo')).toBeVisible();
+    await expect(page.getByText('Pontos demo', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('25299')).toHaveCount(0);
     await expect(page.getByText(String(expectedPoints), { exact: true }).first()).toBeVisible();
     expect(expectedPoints).toBeLessThan(1000);
@@ -116,7 +116,7 @@ test.describe('Quality Gate — jornadas Live e motores', () => {
   });
 });
 
-test.describe('Quality Gate — Admin 22 módulos', () => {
+test.describe('Quality Gate — Admin 29 módulos', () => {
   const modules = [
     'Visão geral',
     'Clientes',
@@ -124,7 +124,11 @@ test.describe('Quality Gate — Admin 22 módulos', () => {
     'Verificação',
     'Serviços (13)',
     'Reservas',
+    'Pedidos',
     'Entregas',
+    'Entregadores',
+    'Eventos & Equipes',
+    'Empresas',
     'Live Operacional',
     'Financeiro',
     'Comissões',
@@ -133,6 +137,8 @@ test.describe('Quality Gate — Admin 22 módulos', () => {
     'Estornos demo',
     'Cupons',
     'Categorias',
+    'Catálogo',
+    'Campanhas',
     'Avaliações',
     'Suporte',
     'Denúncias',
@@ -140,6 +146,7 @@ test.describe('Quality Gate — Admin 22 módulos', () => {
     'Auditoria',
     'Segurança',
     'Configurações',
+    'Dados & Migração',
   ];
 
   test('todos os módulos abrem sem erro', async ({ page }) => {

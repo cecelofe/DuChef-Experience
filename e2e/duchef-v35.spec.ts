@@ -101,6 +101,8 @@ test.describe('DuChef V3.5 — Responsividade', () => {
     { path: '/events', marker: 'Eventos & Equipes' },
     { path: '/pro', marker: 'DUCHEF PRO · HOJE' },
     { path: '/kitchen', marker: 'OPERAÇÃO DE PREPARO · DEMONSTRAÇÃO' },
+    { path: '/courier', marker: 'DuChef Entregador' },
+    { path: '/pro-inventory', marker: 'Estoque & Fichas técnicas' },
   ];
 
   test('sem overflow horizontal em 320 → 1920 e paisagem', async ({ page }) => {

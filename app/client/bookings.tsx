@@ -11,6 +11,7 @@ import {
 import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { canStartLiveTracking } from '@/src/services/live/liveSession';
 import { getModalityRule } from '@/src/services/modalities';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 
@@ -30,8 +31,9 @@ export default function ClientBookingsScreen() {
     acceptProposal,
     updateRecurringPlanStatus,
   } = useDuChef();
+  const { cartOrders } = useDemoData();
 
-  const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'recorrencias' | 'concluidas'>('ativas');
+  const [tab, setTab] = useState<'ativas' | 'orcamentos' | 'pedidos' | 'recorrencias' | 'concluidas'>('ativas');
   const [acceptingProposalId, setAcceptingProposalId] = useState<string | null>(null);
 
   const myBookings = useMemo(
@@ -50,6 +52,7 @@ export default function ClientBookingsScreen() {
     (b) => b.status === 'concluido' || b.status === 'cancelado'
   );
   const myProposals = proposals.filter((p) => p.clientName === userProfile.name);
+  const myCartOrders = cartOrders.filter((order) => order.clientName === userProfile.name);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>
@@ -73,6 +76,11 @@ export default function ClientBookingsScreen() {
               label={`Orçamentos (${myProposals.length})`}
               selected={tab === 'orcamentos'}
               onPress={() => setTab('orcamentos')}
+            />
+            <Chip
+              label={`Sacola (${myCartOrders.length})`}
+              selected={tab === 'pedidos'}
+              onPress={() => setTab('pedidos')}
             />
             <Chip
               label={`Recorrências (${myPlans.length})`}
@@ -309,6 +317,54 @@ export default function ClientBookingsScreen() {
                     </View>
                   );
                 })}
+              </View>
+            )
+          ) : null}
+
+          {tab === 'pedidos' ? (
+            myCartOrders.length === 0 ? (
+              <EmptyState
+                icon="bag-handle-outline"
+                title="Nenhum pedido da sacola"
+                description="Pedidos confirmados na Sacola aparecerão aqui e também no histórico oficial da demonstração."
+                actionLabel="Abrir sacola"
+                onAction={() => router.push('/cart')}
+              />
+            ) : (
+              <View style={styles.list}>
+                {myCartOrders.map((order) => (
+                  <View
+                    key={order.id}
+                    style={[
+                      styles.rowCard,
+                      { backgroundColor: palette.surface, borderColor: palette.border },
+                    ]}
+                  >
+                    <View style={styles.rowTop}>
+                      <Text style={[styles.code, { color: palette.textMuted }]}>{order.code}</Text>
+                      <StatusPill
+                        label={order.status}
+                        tone={
+                          order.status === 'entregue'
+                            ? 'success'
+                            : order.status === 'cancelado'
+                              ? 'danger'
+                              : 'info'
+                        }
+                      />
+                    </View>
+                    <Text style={[styles.cardTitle, { color: palette.text }]}>
+                      {order.items.map((item) => `${item.quantity}x ${item.name}`).join(' · ')}
+                    </Text>
+                    <Text style={[styles.cardSub, { color: palette.textSecondary }]}>
+                      {formatDateBR(order.createdAt.slice(0, 10))} · {order.fulfillmentMode} ·{' '}
+                      {formatBRL(order.totalCents / 100)}
+                    </Text>
+                    <Text style={[styles.cardSub, { color: palette.textMuted }]}>
+                      Pagamento: {order.paymentStatus}
+                    </Text>
+                  </View>
+                ))}
               </View>
             )
           ) : null}

@@ -91,10 +91,12 @@ import {
 } from '@/src/services/live/liveSession';
 import { isLiveRelayConfigured } from '@/src/services/live/realtimeTransport';
 import { apiProviders, getProviders } from '@/src/providers';
+import { createInitialV4Store } from '@/src/data/v4Seed';
 import { ALL_SERVICE_MODALITIES, getModalityRule } from '@/src/services/modalities';
 import {
   buildUserPersonalDataExport,
   canAdminAccessModule,
+  canAdminPerform,
 } from '@/src/services/privacyAndAudit';
 import { buildFoodSafetyProfile, scaleMenuShoppingList, verifyConfirmationCode } from '@/src/services/safetyAndDelivery';
 import {
@@ -1434,13 +1436,73 @@ test('V3.5 Providers demonstrativos: pagamento idempotente, IA e relay desligado
   assert.ok((data.data?.length ?? 0) >= 150);
 });
 
+test('V4 repositório local tipado: entidades, referências e centavos', () => {
+  const store = createInitialV4Store();
+  assert.equal(store.version, 4);
+  assert.equal(store.families.length, 3);
+  assert.equal(store.companies.length, 25);
+  assert.equal(store.events.length, 40);
+  assert.equal(store.teams.length, 30);
+  assert.equal(store.campaigns.length, 5);
+  assert.equal(store.giftCards.length, 2);
+  assert.equal(store.loyalty.length, 2);
+  assert.equal(store.inventory.length, 8);
+  assert.equal(store.recipes.length, 3);
+  assert.equal(store.cartOrders.length, 3);
+  assert.equal(store.couriers.length, 6);
+  assert.equal(store.deliveryAssignments.length, 3);
+
+  const unique = (values: string[]) => new Set(values).size === values.length;
+  assert.ok(unique(store.families.map((f) => f.id)));
+  assert.ok(unique(store.companies.map((c) => c.id)));
+  assert.ok(unique(store.events.map((e) => e.id)));
+  assert.ok(unique(store.teams.map((t) => t.id)));
+  assert.ok(unique(store.campaigns.map((c) => c.id)));
+  assert.ok(unique(store.giftCards.map((c) => c.id)));
+  assert.ok(unique(store.couriers.map((c) => c.id)));
+
+  for (const company of store.companies) {
+    assert.ok(company.costCenters.every((cc) => cc.usedCents <= cc.monthlyLimitCents));
+  }
+  for (const order of store.cartOrders) {
+    const computedSubtotal = order.items.reduce(
+      (acc, item) => acc + item.unitPriceCents * item.quantity,
+      0
+    );
+    assert.equal(computedSubtotal, order.subtotalCents);
+    assert.equal(
+      order.totalCents,
+      order.subtotalCents + order.deliveryFeeCents + order.serviceFeeCents - order.discountCents
+    );
+  }
+  assert.equal(store.loyalty[0].points, 101);
+  assert.equal(store.campaigns.filter((campaign) => campaign.status === 'ativa').length >= 3, true);
+});
+
+test('V4 matriz de permissões administrativas por recurso e ação', () => {
+  assert.equal(canAdminPerform('super_admin', 'companies', 'delete'), true);
+  assert.equal(canAdminPerform('auditoria', 'orders', 'read'), true);
+  assert.equal(canAdminPerform('auditoria', 'orders', 'export'), true);
+  assert.equal(canAdminPerform('auditoria', 'orders', 'update'), false);
+  assert.equal(canAdminPerform('auditoria', 'companies', 'create'), false);
+  assert.equal(canAdminPerform('marketing', 'marketing', 'create'), true);
+  assert.equal(canAdminPerform('marketing', 'finance', 'read'), false);
+  assert.equal(canAdminPerform('financeiro', 'data_migration', 'export'), true);
+  assert.equal(canAdminPerform('financeiro', 'data_migration', 'create'), false);
+  assert.equal(canAdminPerform('verificacao', 'verification', 'approve'), true);
+  assert.equal(canAdminPerform('verificacao', 'clients', 'read'), false);
+  assert.equal(canAdminAccessModule('super_admin', 'data_migration'), true);
+  assert.equal(canAdminAccessModule('marketing', 'marketing'), true);
+  assert.equal(canAdminAccessModule('marketing', 'finance'), false);
+});
+
 async function runQueuedTests() {
   for (const item of queuedTests) {
     await item.fn();
     passed += 1;
     console.log(`✔ ${item.name}`);
   }
-  console.log(`\n✅ All ${passed} DuChef V3.5 Complete Experience tests passed!`);
+  console.log(`\n✅ All ${passed} DuChef V4 Offline tests passed!`);
 }
 
 runQueuedTests().catch((error) => {

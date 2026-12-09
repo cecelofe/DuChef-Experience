@@ -42,6 +42,12 @@ const ROUTES: RouteSpec[] = [
   { path: '/family', marker: 'Família & Chef fixo', slug: '27-family' },
   { path: '/benefits', marker: 'Benefícios', slug: '28-benefits' },
   { path: '/kitchen', marker: 'OPERAÇÃO DE PREPARO', slug: '29-kitchen' },
+  { path: '/courier', marker: 'DuChef Entregador', slug: '30-courier' },
+  { path: '/pro-inventory', marker: 'Estoque & Fichas técnicas', slug: '31-pro-inventory' },
+  { path: '/admin?module=data_migration', marker: 'Dados & Migração', slug: '32-data-migration' },
+  { path: '/admin?module=companies', marker: 'Empresas', slug: '33-admin-companies' },
+  { path: '/admin?module=orders', marker: 'Pedidos', slug: '34-admin-orders' },
+  { path: '/admin?module=couriers', marker: 'Entregadores', slug: '35-admin-couriers' },
 ];
 
 const VIEWPORTS = [
