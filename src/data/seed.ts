@@ -239,8 +239,137 @@ const SEED_BOOKINGS_BUILDER = (): Booking[] => {
   });
 };
 
-// 21 curated bookings + 180 deterministic synthetic bookings (201 total)
-export const INITIAL_BOOKINGS: Booking[] = [...SEED_BOOKINGS_BUILDER(), ...GENERATED_BOOKINGS];
+/**
+ * Two extra curated bookings for the demo client so DuChef Live scenarios can
+ * be opened from the client perspective under the same participant rules used
+ * by real sessions. They deliberately sit far from the seeded agenda.
+ */
+function buildLiveDemoBooking(kind: 'presencial' | 'entrega'): Booking {
+  const isDelivery = kind === 'entrega';
+  const chef = isDelivery ? CHEFS[1] : CHEFS[0];
+  const menu = chef.menus[0];
+  const guests = isDelivery ? 4 : 6;
+  const date = getRelativeIsoDate(isDelivery ? 35 : 33);
+  const time = isDelivery ? '12:30' : '19:30';
+  const flowKind = isDelivery ? ('entrega' as const) : ('presencial' as const);
+  const deliveryFee = isDelivery ? 18 : 0;
+  const schedule = computeServiceScheduleWindow({
+    startTime: time,
+    durationHours: menu.durationHours,
+    distanceKm: isDelivery ? 0 : chef.distanceKm,
+    prepMinutes: isDelivery ? 45 : 60,
+  });
+  const pricing = calculateBookingPrice({
+    pricePerGuest: menu.pricePerGuest,
+    guests,
+    ingredientProvider: 'chef',
+    addons: [],
+    distanceKm: chef.distanceKm,
+    travelFeeOverrideCents: isDelivery ? 0 : undefined,
+    deliveryFee,
+    commissionPercent: INITIAL_PLATFORM_SETTINGS.commissionPercent,
+    clientServiceFeePercent: INITIAL_PLATFORM_SETTINGS.clientServiceFeePercent,
+  });
+  const status: Booking['status'] = isDelivery ? 'saiu_entrega' : 'a_caminho';
+  return {
+    id: isDelivery ? 'bk-live-entrega' : 'bk-live-presencial',
+    code: `DC-${new Date().getFullYear()}-${isDelivery ? 971 : 970}`,
+    chefId: chef.id,
+    clientName: INITIAL_USER_PROFILE.name,
+    serviceType: chef.services[0],
+    modalityId: isDelivery ? 'entregas_gastronomicas' : 'chef_em_casa',
+    flowKind,
+    menuId: menu.id,
+    menuTitle: menu.title,
+    selectedDishIds: [],
+    date,
+    time: schedule.startTime,
+    endTime: schedule.endTime,
+    durationHours: schedule.durationHours,
+    prepMinutes: schedule.prepMinutes,
+    travelMinutes: schedule.travelMinutes,
+    guests,
+    address: INITIAL_USER_PROFILE.address,
+    dietaryNotes: 'Reserva demonstrativa para acompanhamento ao vivo.',
+    allergies: [],
+    dietaryConfirmationRequired: false,
+    dietaryConfirmedByChef: true,
+    ingredientProvider: 'chef',
+    addons: [],
+    extraExpenses: [],
+    deliveryDetails: isDelivery
+      ? {
+          fulfillmentMode: 'entrega_chef',
+          recipientName: INITIAL_USER_PROFILE.name,
+          instructions: 'Entregar na portaria do endereço demonstrativo.',
+          deliveryFeeCents: pricing.deliveryFeeCents,
+          radiusKm: 8,
+          attempts: [],
+        }
+      : undefined,
+    deliveryCode: isDelivery
+      ? {
+          code: '2468',
+          purpose: 'entrega',
+          expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString(),
+          attempts: 0,
+          maxAttempts: 3,
+        }
+      : undefined,
+    arrivalCode: !isDelivery
+      ? {
+          code: '1357',
+          purpose: 'chegada',
+          expiresAt: new Date(Date.now() + 24 * 3600_000).toISOString(),
+          attempts: 0,
+          maxAttempts: 3,
+        }
+      : undefined,
+    baseSubtotal: pricing.baseSubtotal,
+    ingredientsCost: pricing.ingredientsCost,
+    travelFee: pricing.travelFee,
+    deliveryFee: pricing.deliveryFee,
+    addonsTotal: pricing.addonsTotal,
+    extraExpensesTotal: 0,
+    tipAmount: 0,
+    platformFee: pricing.platformFee,
+    platformCommission: pricing.platformCommission,
+    discountAmount: pricing.discountAmount,
+    totalPrice: pricing.totalPrice,
+    chefNetPayout: pricing.chefNetPayout,
+    baseSubtotalCents: pricing.baseSubtotalCents,
+    ingredientsCostCents: pricing.ingredientsCostCents,
+    travelFeeCents: pricing.travelFeeCents,
+    deliveryFeeCents: pricing.deliveryFeeCents,
+    addonsTotalCents: pricing.addonsTotalCents,
+    extraExpensesTotalCents: 0,
+    tipAmountCents: 0,
+    platformFeeCents: pricing.platformFeeCents,
+    platformCommissionCents: pricing.platformCommissionCents,
+    discountAmountCents: pricing.discountAmountCents,
+    totalPriceCents: pricing.totalPriceCents,
+    chefNetPayoutCents: pricing.chefNetPayoutCents,
+    paymentMethod: 'pix_simulado',
+    paymentStatus: 'simulado_pago',
+    status,
+    createdAt: getRelativeIsoDate(-1),
+    reviewed: false,
+    checkInOut: undefined,
+    trustedContact: undefined,
+  };
+}
+
+const LIVE_DEMO_BOOKINGS: Booking[] = [
+  buildLiveDemoBooking('presencial'),
+  buildLiveDemoBooking('entrega'),
+];
+
+// 21 curated + 2 live-demo bookings + 280 synthetic bookings (303 total)
+export const INITIAL_BOOKINGS: Booking[] = [
+  ...SEED_BOOKINGS_BUILDER(),
+  ...LIVE_DEMO_BOOKINGS,
+  ...GENERATED_BOOKINGS,
+];
 
 // 12 curated proposals + 138 synthetic proposals (150 total)
 const BASE_PROPOSALS: QuoteProposal[] = Array.from({ length: 12 }, (_, i) => {

@@ -51,6 +51,8 @@ export default function HelpCenterScreen() {
     palette,
     role,
     userProfile,
+    chefs,
+    proSettings,
     bookings,
     supportTickets,
     safetyIncidents,
@@ -59,12 +61,38 @@ export default function HelpCenterScreen() {
     showToast,
   } = useDuChef();
 
+  const activeChef = chefs.find((c) => c.id === proSettings.activeChefId);
+  const visibleBookings =
+    role === 'admin'
+      ? bookings
+      : role === 'pro'
+        ? bookings.filter((b) => b.chefId === proSettings.activeChefId)
+        : bookings.filter((b) => b.clientName === userProfile.name);
+  const visibleTickets =
+    role === 'admin'
+      ? supportTickets
+      : role === 'pro'
+        ? supportTickets.filter((t) => t.role === 'Chef' && t.requester === activeChef?.name)
+        : supportTickets.filter((t) => t.role === 'Cliente' && t.requester === userProfile.name);
+  const visibleIncidents =
+    role === 'admin'
+      ? safetyIncidents
+      : role === 'pro'
+        ? safetyIncidents.filter(
+            (i) => i.reporterRole === 'pro' && i.reporterName === activeChef?.name
+          )
+        : safetyIncidents.filter(
+            (i) => i.reporterRole === 'client' && i.reporterName === userProfile.name
+          );
+  const initialBooking =
+    visibleBookings.find((b) => b.id === bookingId) ?? visibleBookings[0];
+
   const [openFaq, setOpenFaq] = useState<number | null>(0);
-  const [selectedBookingId, setSelectedBookingId] = useState(bookingId ?? bookings[0]?.id ?? '');
+  const [selectedBookingId, setSelectedBookingId] = useState(initialBooking?.id ?? '');
   const [category, setCategory] = useState<SafetyIncident['category']>('atraso');
   const [description, setDescription] = useState('');
 
-  const selectedBooking = bookings.find((b) => b.id === selectedBookingId);
+  const selectedBooking = visibleBookings.find((b) => b.id === selectedBookingId);
 
   const handleSubmit = () => {
     const clean = description.trim();
@@ -137,9 +165,9 @@ export default function HelpCenterScreen() {
               title="Abrir chamado ou relatar incidente"
               subtitle="Vinculado à contratação selecionada e auditado no painel Admin"
             />
-            {bookings.length > 0 ? (
+            {visibleBookings.length > 0 ? (
               <View style={styles.chipsWrap}>
-                {bookings.slice(0, 6).map((bk) => (
+                {visibleBookings.slice(0, 6).map((bk) => (
                   <Chip
                     key={bk.id}
                     label={`${bk.code} · ${formatDateBR(bk.date)}`}
@@ -180,8 +208,8 @@ export default function HelpCenterScreen() {
 
           {/* Existing Tickets & Safety Incidents */}
           <View style={{ gap: 10 }}>
-            <SectionTitle title={`Meus chamados (${supportTickets.length + safetyIncidents.length})`} />
-            {safetyIncidents.map((inc) => (
+            <SectionTitle title={`Meus chamados (${visibleTickets.length + visibleIncidents.length})`} />
+            {visibleIncidents.map((inc) => (
               <View
                 key={inc.id}
                 style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}
@@ -198,7 +226,7 @@ export default function HelpCenterScreen() {
                 <Text style={[styles.sub, { color: palette.textSecondary }]}>{inc.description}</Text>
               </View>
             ))}
-            {supportTickets.map((tk) => (
+            {visibleTickets.map((tk) => (
               <View
                 key={tk.id}
                 style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.border }]}

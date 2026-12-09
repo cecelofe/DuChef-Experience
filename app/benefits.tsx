@@ -51,7 +51,10 @@ export default function BenefitsScreen() {
   const [giftCards, setGiftCards] = useState<GiftCard[]>([]);
   const [selectedTier, setSelectedTier] = useState('premium');
 
-  const completed = bookings.filter((b) => b.status === 'concluido');
+  // Points are calculated only from the demo client's own completed bookings.
+  const completed = bookings.filter(
+    (b) => b.clientName === userProfile.name && b.status === 'concluido'
+  );
   const points = completed.reduce(
     (acc, b) => acc + Math.floor(b.totalPriceCents / 1000),
     0

@@ -79,7 +79,11 @@ export default function FamilyScreen() {
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberRestrictions, setNewMemberRestrictions] = useState<string[]>([]);
 
-  const activePlans = recurringPlans.filter((p) => p.status !== 'cancelada');
+  // A client sees only their own recurring plans.
+  const myRecurringPlans = recurringPlans.filter(
+    (p) => p.clientName === userProfile.name
+  );
+  const activePlans = myRecurringPlans.filter((p) => p.status !== 'cancelada');
   const weeklyPlan = useMemo(() => {
     const menus = chef?.menus ?? [];
     const labels = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
@@ -359,14 +363,14 @@ export default function FamilyScreen() {
 
         <View style={{ marginTop: 12 }}>
           <SectionCard title="Planos recorrentes" icon="agenda">
-            {recurringPlans.length === 0 ? (
+            {myRecurringPlans.length === 0 ? (
               <EmptyState
                 icon="repeat-outline"
                 title="Nenhum plano recorrente"
                 description="Crie um chef fixo acima para visualizar pausas, reagendamentos e cancelamentos."
               />
             ) : (
-              recurringPlans.slice(0, 8).map((plan) => {
+              myRecurringPlans.slice(0, 8).map((plan) => {
                 const planChef = chefs.find((c) => c.id === plan.chefId);
                 return (
                   <View key={plan.id} style={[styles.planCard, { borderColor: palette.border }]}>

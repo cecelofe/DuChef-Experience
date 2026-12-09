@@ -136,17 +136,20 @@ export function Chip({
   selected,
   onPress,
   icon,
+  accessibilityLabel,
 }: {
   label: string;
   selected?: boolean;
   onPress: () => void;
   icon?: keyof typeof Ionicons.glyphMap;
+  accessibilityLabel?: string;
 }) {
   const { palette } = useDuChef();
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected: !!selected }}
       style={({ pressed }) => [
         styles.chip,

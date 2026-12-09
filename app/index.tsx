@@ -165,7 +165,7 @@ export default function CleanEntryScreen() {
 
           <View style={styles.footer}>
             <Text style={[styles.footerNote, { color: palette.textMuted }]}>
-              Base demonstrativa com 30 chefs, 60 pratos, 20 experiências e persistência local.
+              Base demonstrativa com 150 chefs, 540 pratos, 80 experiências e persistência local.
             </Text>
             <Button
               label="Personalizar perfil e preferências (Demo)"

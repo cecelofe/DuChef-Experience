@@ -48,6 +48,8 @@ export default function BookingTrackerScreen() {
   const insets = useSafeAreaInsets();
   const {
     palette,
+    role,
+    proSettings,
     bookings,
     chefs,
     liveSessions,
@@ -92,6 +94,26 @@ export default function BookingTrackerScreen() {
           title="Reserva não encontrada"
           description="Volte para a aba Reservas."
           actionLabel="Ver reservas"
+          onAction={() => router.replace('/client/bookings')}
+        />
+      </View>
+    );
+  }
+
+  const canAccessBooking =
+    role === 'admin' ||
+    (role === 'pro'
+      ? booking.chefId === proSettings.activeChefId
+      : booking.clientName === userProfile.name);
+
+  if (!canAccessBooking) {
+    return (
+      <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
+        <EmptyState
+          icon="lock-closed-outline"
+          title="Acesso restrito à reserva"
+          description="Somente o cliente titular, o profissional designado ou a operação podem acessar os dados desta contratação."
+          actionLabel="Ver minhas reservas"
           onAction={() => router.replace('/client/bookings')}
         />
       </View>

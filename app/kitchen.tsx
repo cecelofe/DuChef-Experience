@@ -32,8 +32,9 @@ export default function KitchenModeScreen() {
       bookings.filter(
         (b) =>
           b.chefId === proSettings.activeChefId &&
-          b.status !== 'cancelado' &&
-          b.status !== 'concluido'
+          // Kitchen mode is an operational prep surface: only paid/preparing
+          // bookings belong here, never merely accepted requests.
+          ['pago_simulado', 'preparo', 'em_andamento'].includes(b.status)
       ),
     [bookings, proSettings.activeChefId]
   );
