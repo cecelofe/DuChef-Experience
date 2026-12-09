@@ -1,8 +1,8 @@
--- DuChef V4 — INSTALL for Supabase SQL Editor (plain SQL, no psql meta-commands)
--- Includes schema, Supabase RLS and reference data. Demo seed excluded.
+-- DuChef V4 — INSTALL for Supabase SQL Editor (generated; plain SQL)
+-- Includes schema, Supabase RLS, hardening and reference data. Demo seed excluded.
 
--- DuChef V4 — FULL SCHEMA (generated from migrations 0001-0013)
--- Target: PostgreSQL 14+ / Supabase. No demo seed included.
+-- DuChef V4 — FULL SCHEMA (generated from migrations; do not edit)
+-- Target: PostgreSQL 15+ / Supabase. No demo seed included.
 
 -- ===== migrations/0001_extensions_and_types.sql =====
 -- DuChef V4 — 0001 extensions, schemas, migration ledger and enum types
@@ -1888,7 +1888,9 @@ INSERT INTO public.schema_migrations (version, description)
 VALUES ('0013', 'admin GMV, payouts, chef performance, support, inventory, company limits, reviews, live and reconciliation views')
 ON CONFLICT (version) DO NOTHING;
 
+
 -- ===== SUPABASE RLS =====
+-- DuChef V4 — Supabase RLS (generated; do not edit)
 -- DuChef V4 — Supabase Row Level Security
 -- Uses auth.uid() and profiles.auth_user_id. Run AFTER FULL_SCHEMA.sql.
 -- Helper functions are SECURITY DEFINER so policy evaluation does not recurse.
@@ -2344,6 +2346,219 @@ INSERT INTO public.schema_migrations (version, description)
 VALUES ('0014', 'PostgreSQL generic RLS: helpers, default deny and resource policies')
 ON CONFLICT (version) DO NOTHING;
 
+
+-- ===== SECURITY HARDENING =====
+-- DuChef V4 QA — RLS and privilege hardening
+-- Run AFTER POSTGRESQL_RLS.sql or SUPABASE_RLS.sql.
+-- The application identity must be set by a trusted backend; clients never set
+-- app.current_profile_id / app.current_app_role themselves.
+
+CREATE OR REPLACE FUNCTION app_private.is_company_member(p_company uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.company_users cu
+    WHERE cu.company_id = p_company
+      AND cu.profile_id = app_private.current_profile_id()
+      AND cu.active
+  )
+$$;
+
+CREATE OR REPLACE FUNCTION app_private.is_privileged_session()
+RETURNS boolean LANGUAGE sql STABLE SET search_path = public, pg_temp AS $$
+  SELECT current_user IN ('postgres', 'supabase_admin', 'service_role')
+      OR EXISTS (SELECT 1 FROM pg_roles WHERE rolname = current_user AND rolsuper)
+      OR app_private.is_admin()
+$$;
+
+
+-- A courier loses booking-derived access as soon as the assignment closes.
+CREATE OR REPLACE FUNCTION app_private.can_access_booking(p_booking uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS $$
+  SELECT EXISTS (
+    SELECT 1 FROM public.bookings b
+    WHERE b.id = p_booking
+      AND (
+        b.client_profile_id = app_private.current_profile_id()
+        OR b.chef_id = app_private.current_chef_id()
+        OR EXISTS (
+          SELECT 1 FROM public.delivery_assignments da
+          JOIN public.couriers co ON co.id = da.courier_id
+          WHERE da.booking_id = b.id
+            AND co.profile_id = app_private.current_profile_id()
+            AND da.status IN ('pendente','aceita','retirada','em_rota')
+        )
+        OR app_private.is_admin()
+      )
+  )
+$$;
+
+-- Break the company_users self-reference recursion.
+DROP POLICY IF EXISTS company_users_member_read ON public.company_users;
+CREATE POLICY company_users_member_read ON public.company_users FOR SELECT
+  USING (
+    profile_id = app_private.current_profile_id()
+    OR app_private.is_admin_any(ARRAY['super_admin','operacoes','atendimento'])
+    OR app_private.is_company_member(company_id)
+  );
+DROP POLICY IF EXISTS company_users_admin_write ON public.company_users;
+DROP POLICY IF EXISTS company_users_admin_write ON public.company_users;
+CREATE POLICY company_users_admin_write ON public.company_users FOR ALL
+  USING (app_private.is_admin_any(ARRAY['super_admin','operacoes']))
+  WITH CHECK (app_private.is_admin_any(ARRAY['super_admin','operacoes']));
+
+DROP POLICY IF EXISTS companies_member_read ON public.companies;
+CREATE POLICY companies_member_read ON public.companies FOR SELECT
+  USING (
+    app_private.is_admin_any(ARRAY['super_admin','operacoes','financeiro','atendimento'])
+    OR app_private.is_company_member(id)
+  );
+
+DROP POLICY IF EXISTS cost_centers_admin_write ON public.cost_centers;
+DROP POLICY IF EXISTS cost_centers_admin_write ON public.cost_centers;
+CREATE POLICY cost_centers_admin_write ON public.cost_centers FOR ALL
+  USING (app_private.is_admin_any(ARRAY['super_admin','operacoes','financeiro']))
+  WITH CHECK (app_private.is_admin_any(ARRAY['super_admin','operacoes','financeiro']));
+
+-- Admin registry is visible only to the roles that govern access.
+DROP POLICY IF EXISTS admin_users_admin_read ON public.admin_users;
+CREATE POLICY admin_users_admin_read ON public.admin_users FOR SELECT
+  USING (app_private.is_admin_any(ARRAY['super_admin','seguranca','auditoria']));
+
+-- Professional approval and commercial fields are backoffice-only.
+DROP POLICY IF EXISTS verification_chef_admin ON public.verification_profiles;
+DROP POLICY IF EXISTS verification_chef_select ON public.verification_profiles;
+CREATE POLICY verification_chef_select ON public.verification_profiles FOR SELECT
+  USING (chef_id = app_private.current_chef_id() OR app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao','seguranca']));
+DROP POLICY IF EXISTS verification_admin_write ON public.verification_profiles;
+CREATE POLICY verification_admin_write ON public.verification_profiles FOR ALL
+  USING (app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao']))
+  WITH CHECK (app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao']));
+
+DROP POLICY IF EXISTS verification_docs_access ON public.verification_documents;
+DROP POLICY IF EXISTS verification_docs_select ON public.verification_documents;
+CREATE POLICY verification_docs_select ON public.verification_documents FOR SELECT
+  USING (chef_id = app_private.current_chef_id() OR app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao','seguranca']));
+DROP POLICY IF EXISTS verification_docs_write ON public.verification_documents;
+CREATE POLICY verification_docs_write ON public.verification_documents FOR ALL
+  USING (app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao']))
+  WITH CHECK (app_private.is_admin_any(ARRAY['super_admin','operacoes','verificacao']));
+
+-- Daily schedule is managed by its chef, never by a client.
+DROP POLICY IF EXISTS availability_chef_read ON public.availability_slots;
+CREATE POLICY availability_chef_read ON public.availability_slots FOR SELECT
+  USING (chef_id = app_private.current_chef_id() OR app_private.is_admin_any(ARRAY['super_admin','operacoes']));
+DROP POLICY IF EXISTS availability_chef_write ON public.availability_slots;
+DROP POLICY IF EXISTS availability_chef_write ON public.availability_slots;
+CREATE POLICY availability_chef_write ON public.availability_slots FOR ALL
+  USING (chef_id = app_private.current_chef_id() OR app_private.is_admin_any(ARRAY['super_admin','operacoes']))
+  WITH CHECK (chef_id = app_private.current_chef_id() OR app_private.is_admin_any(ARRAY['super_admin','operacoes']));
+
+-- A courier keeps access only while the delivery is still actionable.
+DROP POLICY IF EXISTS delivery_assignments_courier ON public.delivery_assignments;
+CREATE POLICY delivery_assignments_courier ON public.delivery_assignments FOR SELECT
+  USING (
+    (
+      courier_id IN (SELECT id FROM public.couriers WHERE profile_id = app_private.current_profile_id())
+      AND status IN ('pendente','aceita','retirada','em_rota')
+    )
+    OR app_private.is_admin_any(ARRAY['super_admin','operacoes','atendimento'])
+    OR (booking_id IS NOT NULL AND app_private.can_access_booking(booking_id))
+  );
+
+-- Services are public when active.
+DROP POLICY IF EXISTS services_public_read ON public.services;
+DROP POLICY IF EXISTS services_public_read ON public.services;
+CREATE POLICY services_public_read ON public.services FOR SELECT USING (active OR app_private.is_admin());
+
+-- Triggers protect fields that RLS alone cannot distinguish by column.
+CREATE OR REPLACE FUNCTION app_private.protect_profile_admin_fields()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF app_private.is_privileged_session() THEN RETURN NEW; END IF;
+  IF NEW.role IS DISTINCT FROM OLD.role
+     OR NEW.auth_user_id IS DISTINCT FROM OLD.auth_user_id
+     OR NEW.deleted_at IS DISTINCT FROM OLD.deleted_at
+     OR NEW.anonymized_at IS DISTINCT FROM OLD.anonymized_at
+     OR NEW.demo IS DISTINCT FROM OLD.demo THEN
+    RAISE EXCEPTION 'Campos administrativos do perfil exigem backoffice';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_protect_profile_admin_fields ON public.profiles;
+CREATE TRIGGER trg_protect_profile_admin_fields
+BEFORE UPDATE ON public.profiles FOR EACH ROW
+EXECUTE FUNCTION app_private.protect_profile_admin_fields();
+
+CREATE OR REPLACE FUNCTION app_private.protect_chef_admin_fields()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF app_private.is_privileged_session() THEN RETURN NEW; END IF;
+  IF NEW.approval_status IS DISTINCT FROM OLD.approval_status
+     OR NEW.commission_override_percent IS DISTINCT FROM OLD.commission_override_percent
+     OR NEW.plan_id IS DISTINCT FROM OLD.plan_id
+     OR NEW.demo IS DISTINCT FROM OLD.demo
+     OR NEW.demo_curated IS DISTINCT FROM OLD.demo_curated
+     OR NEW.archived_at IS DISTINCT FROM OLD.archived_at
+     OR NEW.rating IS DISTINCT FROM OLD.rating
+     OR NEW.review_count IS DISTINCT FROM OLD.review_count THEN
+    RAISE EXCEPTION 'Aprovação, comissão e curadoria do chef exigem backoffice';
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_protect_chef_admin_fields ON public.chefs;
+CREATE TRIGGER trg_protect_chef_admin_fields
+BEFORE UPDATE ON public.chefs FOR EACH ROW
+EXECUTE FUNCTION app_private.protect_chef_admin_fields();
+
+CREATE OR REPLACE FUNCTION app_private.protect_booking_client_fields()
+RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP <> 'UPDATE' OR app_private.is_privileged_session() THEN RETURN NEW; END IF;
+  IF OLD.client_profile_id = app_private.current_profile_id()
+     AND OLD.chef_id IS DISTINCT FROM app_private.current_chef_id() THEN
+    IF NEW.subtotal_cents IS DISTINCT FROM OLD.subtotal_cents
+       OR NEW.ingredients_cents IS DISTINCT FROM OLD.ingredients_cents
+       OR NEW.travel_fee_cents IS DISTINCT FROM OLD.travel_fee_cents
+       OR NEW.delivery_fee_cents IS DISTINCT FROM OLD.delivery_fee_cents
+       OR NEW.addons_cents IS DISTINCT FROM OLD.addons_cents
+       OR NEW.extra_expenses_cents IS DISTINCT FROM OLD.extra_expenses_cents
+       OR NEW.commission_cents IS DISTINCT FROM OLD.commission_cents
+       OR NEW.platform_fee_cents IS DISTINCT FROM OLD.platform_fee_cents
+       OR NEW.discount_cents IS DISTINCT FROM OLD.discount_cents
+       OR NEW.total_cents IS DISTINCT FROM OLD.total_cents
+       OR NEW.chef_net_cents IS DISTINCT FROM OLD.chef_net_cents
+       OR NEW.payment_status IS DISTINCT FROM OLD.payment_status THEN
+      RAISE EXCEPTION 'Cliente não altera valores, comissão ou pagamento da reserva';
+    END IF;
+    IF NEW.status IS DISTINCT FROM OLD.status AND NEW.status <> 'cancelado' THEN
+      RAISE EXCEPTION 'Cliente só pode cancelar a própria reserva';
+    END IF;
+  END IF;
+  RETURN NEW;
+END $$;
+
+DROP TRIGGER IF EXISTS trg_protect_booking_client_fields ON public.bookings;
+CREATE TRIGGER trg_protect_booking_client_fields
+BEFORE UPDATE ON public.bookings FOR EACH ROW
+EXECUTE FUNCTION app_private.protect_booking_client_fields();
+
+-- Functions with side effects must not be executable by every DB role.
+REVOKE ALL ON FUNCTION public.anonymize_profile(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.purge_expired_live_positions(timestamptz) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.wallet_balance_from_ledger(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.apply_commission_rule(uuid, text, uuid, date) FROM PUBLIC;
+
+-- Supabase: remove column-level updates that bypass the admin trigger.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN
+    REVOKE UPDATE (role, auth_user_id, deleted_at, anonymized_at, demo) ON public.profiles FROM authenticated;
+    REVOKE INSERT (auth_user_id, deleted_at, anonymized_at, demo) ON public.profiles FROM authenticated;
+  END IF;
+END $$;
+
 -- ===== REFERENCE DATA =====
 -- DuChef V4 — reference data (safe to load in any environment)
 -- No personal data, no real documents, no credentials.
@@ -2369,21 +2584,21 @@ ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, flow_kind = EXCLUDED.flow
 
 INSERT INTO public.categories (id, slug, name, short_name, description, icon, home_primary, active, sort_order)
 VALUES
-  ('e55905dd-ba86-4823-8000-000000000000', 'chef-em-casa', 'Chef em casa', 'Chef em casa', 'Chef particular preparando na sua cozinha.', 'restaurant-outline', true, true, 1),
-  ('f50e4a1a-7825-46fc-8000-000000000000', 'churrasqueiro', 'Churrasqueiro', 'Churrasqueiro', 'Parrilla, fogo de chão e cortes.', 'flame-outline', true, true, 2),
-  ('8a4f4a92-3345-4ba4-8000-000000000000', 'festas-e-eventos', 'Festas e eventos', 'Eventos', 'Aniversários, recepções e corporativos.', 'people-outline', true, true, 3),
-  ('69a86774-4f47-4112-8000-000000000000', 'jantar-romantico', 'Jantar romântico', 'Romântico', 'Menus a dois com serviço discreto.', 'heart-outline', true, true, 4),
-  ('ea421ae6-f92a-4bc4-8000-000000000000', 'refeicoes-da-semana', 'Refeições da semana', 'Da semana', 'Marmitas e cozinha residencial.', 'calendar-outline', true, true, 5),
-  ('f0e032ee-9335-4a74-8000-000000000000', 'confeitaria', 'Confeitaria', 'Confeitaria', 'Bolos, sobremesas e pâtisserie.', 'ice-cream-outline', true, true, 6),
-  ('479d1876-e0c7-4168-8000-000000000000', 'outros-servicos', 'Outros serviços', 'Outros', 'Aulas, degustações e consultorias.', 'apps-outline', true, true, 7),
-  ('584a9571-ccb5-4a33-8000-000000000000', 'gastronomia-italiana', 'Cozinha Italiana', 'Italiana', 'Massas, risotos e forno.', 'restaurant-outline', false, true, 8),
-  ('c238886b-5d26-4f01-8000-000000000000', 'gastronomia-japonesa', 'Cozinha Japonesa', 'Japonesa', 'Sushi, sashimi e omakase.', 'fish-outline', false, true, 9),
-  ('1e73fa74-2074-4e9a-8000-000000000000', 'gastronomia-brasileira', 'Cozinha Brasileira', 'Brasileira', 'Sabores regionais contemporâneos.', 'restaurant-outline', false, true, 10),
-  ('9c834e71-9293-4333-8000-000000000000', 'gastronomia-francesa', 'Cozinha Francesa', 'Francesa', 'Técnica clássica e menu empratado.', 'wine-outline', false, true, 11),
-  ('12b136f9-8823-434b-8000-000000000000', 'alimentacao-saudavel', 'Alimentação Saudável', 'Saudável', 'Menus equilibrados e funcionais.', 'leaf-outline', false, true, 12),
-  ('0a102210-70d7-4c0e-8000-000000000000', 'plant-based', 'Plant-Based', 'Vegano', 'Cozinha vegetal criativa.', 'leaf-outline', false, true, 13),
-  ('a862fe85-0891-4cd7-8000-000000000000', 'frutos-do-mar', 'Frutos do Mar', 'Frutos do mar', 'Peixes, crustáceos e ostras.', 'water-outline', false, true, 14),
-  ('de9e7c56-2bde-4980-8000-000000000000', 'cozinha-afetiva', 'Cozinha Residencial', 'Residencial', 'Comida de família e afeto.', 'home-outline', false, true, 15)
+  ('66e834cc-3e84-5ad8-a4e5-395f49ea2e45', 'chef-em-casa', 'Chef em casa', 'Chef em casa', 'Chef particular preparando na sua cozinha.', 'restaurant-outline', true, true, 1),
+  ('1714522d-1102-54fc-af14-6418b59a2566', 'churrasqueiro', 'Churrasqueiro', 'Churrasqueiro', 'Parrilla, fogo de chão e cortes.', 'flame-outline', true, true, 2),
+  ('5e2d9e0a-5561-595a-911c-417eb114ad43', 'festas-e-eventos', 'Festas e eventos', 'Eventos', 'Aniversários, recepções e corporativos.', 'people-outline', true, true, 3),
+  ('ddbf6320-21aa-5f27-89e0-148501950db6', 'jantar-romantico', 'Jantar romântico', 'Romântico', 'Menus a dois com serviço discreto.', 'heart-outline', true, true, 4),
+  ('934c1d24-c1ac-5c29-9382-01620cde2967', 'refeicoes-da-semana', 'Refeições da semana', 'Da semana', 'Marmitas e cozinha residencial.', 'calendar-outline', true, true, 5),
+  ('a46377c3-1c75-5e92-b293-1ee0022b3bbb', 'confeitaria', 'Confeitaria', 'Confeitaria', 'Bolos, sobremesas e pâtisserie.', 'ice-cream-outline', true, true, 6),
+  ('3ca3915b-8b4a-595c-953c-90cd26141c74', 'outros-servicos', 'Outros serviços', 'Outros', 'Aulas, degustações e consultorias.', 'apps-outline', true, true, 7),
+  ('e890fed4-d155-5a1e-bd3f-71eb17bd6f04', 'gastronomia-italiana', 'Cozinha Italiana', 'Italiana', 'Massas, risotos e forno.', 'restaurant-outline', false, true, 8),
+  ('401579e3-f64f-5b58-9bee-e802ea502268', 'gastronomia-japonesa', 'Cozinha Japonesa', 'Japonesa', 'Sushi, sashimi e omakase.', 'fish-outline', false, true, 9),
+  ('37a08699-b139-5d73-8bf1-295c62cf4659', 'gastronomia-brasileira', 'Cozinha Brasileira', 'Brasileira', 'Sabores regionais contemporâneos.', 'restaurant-outline', false, true, 10),
+  ('7749275b-54c6-5c47-8e24-c98e0992a3fb', 'gastronomia-francesa', 'Cozinha Francesa', 'Francesa', 'Técnica clássica e menu empratado.', 'wine-outline', false, true, 11),
+  ('19b8712e-78a7-5729-9ffe-e9c8c4ad52ba', 'alimentacao-saudavel', 'Alimentação Saudável', 'Saudável', 'Menus equilibrados e funcionais.', 'leaf-outline', false, true, 12),
+  ('1652619f-75ff-514e-897c-3b8ae8cc074c', 'plant-based', 'Plant-Based', 'Vegano', 'Cozinha vegetal criativa.', 'leaf-outline', false, true, 13),
+  ('8c0d80eb-3428-5fdf-b4e7-977aff848008', 'frutos-do-mar', 'Frutos do Mar', 'Frutos do mar', 'Peixes, crustáceos e ostras.', 'water-outline', false, true, 14),
+  ('33647975-6a86-57cb-a78c-4a53952e9bf5', 'cozinha-afetiva', 'Cozinha Residencial', 'Residencial', 'Comida de família e afeto.', 'home-outline', false, true, 15)
 ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, active = EXCLUDED.active;
 
 INSERT INTO public.allergens (name, description) VALUES

@@ -1,5 +1,5 @@
--- DuChef V4 — FULL SCHEMA (generated from migrations 0001-0013)
--- Target: PostgreSQL 14+ / Supabase. No demo seed included.
+-- DuChef V4 — FULL SCHEMA (generated from migrations; do not edit)
+-- Target: PostgreSQL 15+ / Supabase. No demo seed included.
 
 -- ===== migrations/0001_extensions_and_types.sql =====
 -- DuChef V4 — 0001 extensions, schemas, migration ledger and enum types

@@ -46,6 +46,7 @@ export function MarketingModule() {
     segmentCity: 'Todas',
     ctaLabel: 'Explorar',
     route: '/client/explore',
+    priority: '0',
   });
 
   const filtered = useMemo(() => {
@@ -71,6 +72,7 @@ export function MarketingModule() {
       segmentCity: 'Todas',
       ctaLabel: 'Explorar',
       route: '/client/explore',
+      priority: '0',
     });
     setFormOpen(true);
   };
@@ -87,6 +89,7 @@ export function MarketingModule() {
       segmentCity: campaign.segmentCity,
       ctaLabel: campaign.ctaLabel,
       route: campaign.route,
+      priority: String(campaign.priority),
     });
     setFormOpen(true);
   };
@@ -106,7 +109,7 @@ export function MarketingModule() {
       segmentCity: form.segmentCity.trim() || 'Todas',
       ctaLabel: form.ctaLabel.trim() || 'Explorar',
       route: form.route.trim() || '/client/explore',
-      priority: editing?.priority ?? store.campaigns.length + 1,
+      priority: Number.isFinite(Number(form.priority)) ? Number(form.priority) : store.campaigns.length + 1,
     };
     if (editing) {
       store.updateCampaign(editing.id, payload);
@@ -231,6 +234,7 @@ export function MarketingModule() {
         </View>
         <Field label="Texto do botão" value={form.ctaLabel} onChange={(ctaLabel) => setForm((f) => ({ ...f, ctaLabel }))} />
         <Field label="Rota do botão" value={form.route} onChange={(route) => setForm((f) => ({ ...f, route }))} />
+        <Field label="Prioridade (menor aparece primeiro)" value={form.priority} onChange={(priority) => setForm((f) => ({ ...f, priority }))} />
         <Text style={[styles.label, { color: palette.text }]}>Tipo</Text>
         <View style={styles.chips}>
           {(['banner', 'offer', 'featured', 'notice'] as CampaignType[]).map((type) => (

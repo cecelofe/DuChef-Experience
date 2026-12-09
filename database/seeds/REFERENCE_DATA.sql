@@ -22,21 +22,21 @@ ON CONFLICT (id) DO UPDATE SET label = EXCLUDED.label, flow_kind = EXCLUDED.flow
 
 INSERT INTO public.categories (id, slug, name, short_name, description, icon, home_primary, active, sort_order)
 VALUES
-  ('e55905dd-ba86-4823-8000-000000000000', 'chef-em-casa', 'Chef em casa', 'Chef em casa', 'Chef particular preparando na sua cozinha.', 'restaurant-outline', true, true, 1),
-  ('f50e4a1a-7825-46fc-8000-000000000000', 'churrasqueiro', 'Churrasqueiro', 'Churrasqueiro', 'Parrilla, fogo de chão e cortes.', 'flame-outline', true, true, 2),
-  ('8a4f4a92-3345-4ba4-8000-000000000000', 'festas-e-eventos', 'Festas e eventos', 'Eventos', 'Aniversários, recepções e corporativos.', 'people-outline', true, true, 3),
-  ('69a86774-4f47-4112-8000-000000000000', 'jantar-romantico', 'Jantar romântico', 'Romântico', 'Menus a dois com serviço discreto.', 'heart-outline', true, true, 4),
-  ('ea421ae6-f92a-4bc4-8000-000000000000', 'refeicoes-da-semana', 'Refeições da semana', 'Da semana', 'Marmitas e cozinha residencial.', 'calendar-outline', true, true, 5),
-  ('f0e032ee-9335-4a74-8000-000000000000', 'confeitaria', 'Confeitaria', 'Confeitaria', 'Bolos, sobremesas e pâtisserie.', 'ice-cream-outline', true, true, 6),
-  ('479d1876-e0c7-4168-8000-000000000000', 'outros-servicos', 'Outros serviços', 'Outros', 'Aulas, degustações e consultorias.', 'apps-outline', true, true, 7),
-  ('584a9571-ccb5-4a33-8000-000000000000', 'gastronomia-italiana', 'Cozinha Italiana', 'Italiana', 'Massas, risotos e forno.', 'restaurant-outline', false, true, 8),
-  ('c238886b-5d26-4f01-8000-000000000000', 'gastronomia-japonesa', 'Cozinha Japonesa', 'Japonesa', 'Sushi, sashimi e omakase.', 'fish-outline', false, true, 9),
-  ('1e73fa74-2074-4e9a-8000-000000000000', 'gastronomia-brasileira', 'Cozinha Brasileira', 'Brasileira', 'Sabores regionais contemporâneos.', 'restaurant-outline', false, true, 10),
-  ('9c834e71-9293-4333-8000-000000000000', 'gastronomia-francesa', 'Cozinha Francesa', 'Francesa', 'Técnica clássica e menu empratado.', 'wine-outline', false, true, 11),
-  ('12b136f9-8823-434b-8000-000000000000', 'alimentacao-saudavel', 'Alimentação Saudável', 'Saudável', 'Menus equilibrados e funcionais.', 'leaf-outline', false, true, 12),
-  ('0a102210-70d7-4c0e-8000-000000000000', 'plant-based', 'Plant-Based', 'Vegano', 'Cozinha vegetal criativa.', 'leaf-outline', false, true, 13),
-  ('a862fe85-0891-4cd7-8000-000000000000', 'frutos-do-mar', 'Frutos do Mar', 'Frutos do mar', 'Peixes, crustáceos e ostras.', 'water-outline', false, true, 14),
-  ('de9e7c56-2bde-4980-8000-000000000000', 'cozinha-afetiva', 'Cozinha Residencial', 'Residencial', 'Comida de família e afeto.', 'home-outline', false, true, 15)
+  ('66e834cc-3e84-5ad8-a4e5-395f49ea2e45', 'chef-em-casa', 'Chef em casa', 'Chef em casa', 'Chef particular preparando na sua cozinha.', 'restaurant-outline', true, true, 1),
+  ('1714522d-1102-54fc-af14-6418b59a2566', 'churrasqueiro', 'Churrasqueiro', 'Churrasqueiro', 'Parrilla, fogo de chão e cortes.', 'flame-outline', true, true, 2),
+  ('5e2d9e0a-5561-595a-911c-417eb114ad43', 'festas-e-eventos', 'Festas e eventos', 'Eventos', 'Aniversários, recepções e corporativos.', 'people-outline', true, true, 3),
+  ('ddbf6320-21aa-5f27-89e0-148501950db6', 'jantar-romantico', 'Jantar romântico', 'Romântico', 'Menus a dois com serviço discreto.', 'heart-outline', true, true, 4),
+  ('934c1d24-c1ac-5c29-9382-01620cde2967', 'refeicoes-da-semana', 'Refeições da semana', 'Da semana', 'Marmitas e cozinha residencial.', 'calendar-outline', true, true, 5),
+  ('a46377c3-1c75-5e92-b293-1ee0022b3bbb', 'confeitaria', 'Confeitaria', 'Confeitaria', 'Bolos, sobremesas e pâtisserie.', 'ice-cream-outline', true, true, 6),
+  ('3ca3915b-8b4a-595c-953c-90cd26141c74', 'outros-servicos', 'Outros serviços', 'Outros', 'Aulas, degustações e consultorias.', 'apps-outline', true, true, 7),
+  ('e890fed4-d155-5a1e-bd3f-71eb17bd6f04', 'gastronomia-italiana', 'Cozinha Italiana', 'Italiana', 'Massas, risotos e forno.', 'restaurant-outline', false, true, 8),
+  ('401579e3-f64f-5b58-9bee-e802ea502268', 'gastronomia-japonesa', 'Cozinha Japonesa', 'Japonesa', 'Sushi, sashimi e omakase.', 'fish-outline', false, true, 9),
+  ('37a08699-b139-5d73-8bf1-295c62cf4659', 'gastronomia-brasileira', 'Cozinha Brasileira', 'Brasileira', 'Sabores regionais contemporâneos.', 'restaurant-outline', false, true, 10),
+  ('7749275b-54c6-5c47-8e24-c98e0992a3fb', 'gastronomia-francesa', 'Cozinha Francesa', 'Francesa', 'Técnica clássica e menu empratado.', 'wine-outline', false, true, 11),
+  ('19b8712e-78a7-5729-9ffe-e9c8c4ad52ba', 'alimentacao-saudavel', 'Alimentação Saudável', 'Saudável', 'Menus equilibrados e funcionais.', 'leaf-outline', false, true, 12),
+  ('1652619f-75ff-514e-897c-3b8ae8cc074c', 'plant-based', 'Plant-Based', 'Vegano', 'Cozinha vegetal criativa.', 'leaf-outline', false, true, 13),
+  ('8c0d80eb-3428-5fdf-b4e7-977aff848008', 'frutos-do-mar', 'Frutos do Mar', 'Frutos do mar', 'Peixes, crustáceos e ostras.', 'water-outline', false, true, 14),
+  ('33647975-6a86-57cb-a78c-4a53952e9bf5', 'cozinha-afetiva', 'Cozinha Residencial', 'Residencial', 'Comida de família e afeto.', 'home-outline', false, true, 15)
 ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, active = EXCLUDED.active;
 
 INSERT INTO public.allergens (name, description) VALUES

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { createInitialV4Store } from '@/src/data/v4Seed';
 import { generateUniqueId } from '@/src/services/bookingRules';
+import { parseLocalSnapshot } from '@/src/services/localSnapshot';
 import { formatDateIso, getRelativeIsoDate } from '@/src/utils/dates';
 import {
   AdminActionRecord,
@@ -111,6 +112,7 @@ export interface DemoDataContextValue extends DemoStoreState {
   saveSettingsVersion: (settings: PlatformSettings, summary: string, actorRole: string) => void;
   logAdminAction: (input: Omit<AdminActionRecord, 'id' | 'timestamp'>) => void;
   resetV4Data: () => Promise<void>;
+  importV4Snapshot: (raw: unknown) => { ok: boolean; errors: string[]; counts: Record<string, number> };
 }
 
 const DemoDataContext = createContext<DemoDataContextValue | null>(null);
@@ -686,6 +688,15 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
     [audit, commit]
   );
 
+  const importV4Snapshot = useCallback((raw: unknown) => {
+    const parsed = parseLocalSnapshot(raw);
+    if (!parsed.ok || !parsed.snapshot) return { ok: false, errors: parsed.errors, counts: parsed.counts };
+    const next = migrateStore(parsed.snapshot.store);
+    stateRef.current = next;
+    setState(next);
+    return { ok: true, errors: [], counts: parsed.counts };
+  }, []);
+
   const resetV4Data = useCallback(async () => {
     try {
       await AsyncStorage.removeItem(STORAGE_KEY);
@@ -732,6 +743,7 @@ export function DemoDataProvider({ children }: { children: React.ReactNode }) {
     saveSettingsVersion,
     logAdminAction,
     resetV4Data,
+    importV4Snapshot,
   };
 
   return <DemoDataContext.Provider value={value}>{children}</DemoDataContext.Provider>;

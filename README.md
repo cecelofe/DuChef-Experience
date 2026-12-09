@@ -3,12 +3,21 @@
 > **Seu chef, do seu jeito.**
 > Aplicativo demonstrativo DuChef em React Native + Expo Router + TypeScript, com jornadas completas de Cliente, Profissional, Administrador, Entregador e Central de Demonstração.
 
-**Branch desta entrega:** `feature/duchef-v4-offline-admin-sql`
+**Branch da missão QA:** `quality/duchef-v4-final-integrity`
+**Branch base:** `feature/duchef-v4-offline-admin-sql`
+**Documentação QA:** [`docs/v4-final-integrity/`](./docs/v4-final-integrity/)
+**Branch V4 original:** `feature/duchef-v4-offline-admin-sql`
 **Base aprovada:** `quality/duchef-v3-5-final-gate` @ `60473ff` (PR #5 preservado)
 **Documentação V4:** [`docs/v4-offline-complete/`](./docs/v4-offline-complete/)
 **Pacote SQL:** [`database/`](./database/)
 
 ---
+
+## Missão 09 — Final Integrity
+
+- Exportação SHA-256, UUID v5, manifesto de rejeições e snapshot local validado.
+- RLS endurecida (recursão de empresas, aprovação de chef, financeiro, entregador encerrado).
+- Round-trip PostgreSQL 15/16/17, backup/restore e documentação em `docs/v4-final-integrity/`.
 
 ## Destaques da V4
 
