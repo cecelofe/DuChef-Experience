@@ -78,41 +78,50 @@ export function PageHeader({
 }) {
   const { palette } = useDuChef();
   const router = useRouter();
+  const { isPhone } = useResponsive();
   return (
     <View style={[styles.pageHeader, style]}>
-      {onBack ? (
-        <Pressable
-          onPress={onBack ?? (() => router.back())}
-          accessibilityRole="button"
-          accessibilityLabel="Voltar"
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.backBtn,
-            { backgroundColor: palette.surfaceSecondary, opacity: pressed ? 0.7 : 1 },
-          ]}
-        >
-          <Ionicons name="arrow-back" size={20} color={palette.text} />
-        </Pressable>
-      ) : null}
-      {icon ? (
-        <View style={[styles.headerIcon, { backgroundColor: palette.primarySoft }]}>
-          <SemanticIcon name={icon} size={22} color={palette.primary} />
-        </View>
-      ) : null}
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {kicker ? (
-          <Text style={[styles.kicker, { color: palette.primary }]} numberOfLines={1}>
-            {kicker}
+      <View style={styles.pageHeaderMain}>
+        {onBack ? (
+          <Pressable
+            onPress={onBack ?? (() => router.back())}
+            accessibilityRole="button"
+            accessibilityLabel="Voltar"
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.backBtn,
+              { backgroundColor: palette.surfaceSecondary, opacity: pressed ? 0.7 : 1 },
+            ]}
+          >
+            <Ionicons name="arrow-back" size={20} color={palette.text} />
+          </Pressable>
+        ) : null}
+        {icon ? (
+          <View style={[styles.headerIcon, { backgroundColor: palette.primarySoft }]}>
+            <SemanticIcon name={icon} size={22} color={palette.primary} />
+          </View>
+        ) : null}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          {kicker ? (
+            <Text
+              style={[styles.kicker, { color: palette.primary }]}
+              numberOfLines={isPhone ? 2 : 1}
+            >
+              {kicker}
+            </Text>
+          ) : null}
+          <Text style={[styles.pageTitle, { color: palette.text }]} numberOfLines={2}>
+            {title}
           </Text>
-        ) : null}
-        <Text style={[styles.pageTitle, { color: palette.text }]} numberOfLines={2}>
-          {title}
-        </Text>
-        {subtitle ? (
-          <Text style={[styles.pageSub, { color: palette.textSecondary }]}>{subtitle}</Text>
-        ) : null}
+          {subtitle ? (
+            <Text style={[styles.pageSub, { color: palette.textSecondary }]}>{subtitle}</Text>
+          ) : null}
+        </View>
+        {!isPhone && right ? <View style={styles.headerRight}>{right}</View> : null}
       </View>
-      {right ? <View style={styles.headerRight}>{right}</View> : null}
+      {isPhone && right ? (
+        <View style={[styles.headerRight, styles.headerRightPhone]}>{right}</View>
+      ) : null}
     </View>
   );
 }
@@ -310,10 +319,13 @@ export function DemoBadge({ label = 'Demonstração' }: { label?: string }) {
 
 const styles = StyleSheet.create({
   pageHeader: {
+    gap: 8,
+    marginBottom: 18,
+  },
+  pageHeaderMain: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 18,
   },
   backBtn: {
     width: 38,
@@ -347,6 +359,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  headerRightPhone: { flexWrap: 'wrap', alignSelf: 'flex-start' },
   sectionCard: {
     borderRadius: Radii.lg,
     borderWidth: 1,

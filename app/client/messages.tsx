@@ -10,17 +10,22 @@ import { Fonts, Radii } from '@/src/theme/tokens';
 export default function ClientMessagesScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { palette, conversations, chefs } = useDuChef();
+  const { palette, conversations, chefs, userProfile } = useDuChef();
   const [search, setSearch] = useState('');
+
+  const myConversations = useMemo(
+    () => conversations.filter((conv) => conv.clientName === userProfile.name),
+    [conversations, userProfile.name]
+  );
 
   const list = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return conversations.filter((conv) => {
+    return myConversations.filter((conv) => {
       const chef = chefs.find((c) => c.id === conv.chefId);
       if (!q) return true;
       return `${chef?.name ?? ''} ${conv.messages.at(-1)?.text ?? ''}`.toLowerCase().includes(q);
     });
-  }, [conversations, chefs, search]);
+  }, [myConversations, chefs, search]);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.background }]}>

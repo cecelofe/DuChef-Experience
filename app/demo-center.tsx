@@ -47,6 +47,21 @@ const firstBooking = (ctx: ScenarioContext, predicate?: (b: Booking) => boolean)
   ctx.bookings.find((b) => b.clientName === ctx.userProfile.name) ??
   ctx.bookings[0];
 
+/** Prefer the demo client's own booking so participant permissions stay intact. */
+const clientBooking = (ctx: ScenarioContext, predicate: (b: Booking) => boolean = () => true) =>
+  ctx.bookings.find((b) => b.clientName === ctx.userProfile.name && predicate(b));
+
+const LIVE_CAPABLE_STATUSES: Booking['status'][] = [
+  'pago_simulado',
+  'preparo',
+  'embalando',
+  'saiu_entrega',
+  'a_caminho',
+  'chegou',
+  'em_andamento',
+];
+const isLiveCapable = (booking: Booking) => LIVE_CAPABLE_STATUSES.includes(booking.status);
+
 const SCENARIOS: DemoScenario[] = [
   {
     id: 'cliente-novo',
@@ -154,6 +169,21 @@ const SCENARIOS: DemoScenario[] = [
     },
   },
   {
+    id: 'pagamento-aprovado',
+    title: 'Pagamento aprovado',
+    description: 'Reserva já paga na demo, com etapas e rastreamento liberados.',
+    icon: 'pagamentos',
+    role: 'client',
+    group: 'Cliente',
+    resolve: (ctx) => {
+      const booking = clientBooking(
+        ctx,
+        (b) => b.paymentStatus === 'simulado_pago' && isLiveCapable(b)
+      );
+      return booking ? `/booking/${booking.id}` : '/client/bookings';
+    },
+  },
+  {
     id: 'chef-fixo',
     title: 'Chef fixo',
     description: 'Recorrência semanal, quinzenal ou mensal com pausa e reagendamento.',
@@ -197,7 +227,7 @@ const SCENARIOS: DemoScenario[] = [
     role: 'client',
     group: 'Cliente',
     resolve: (ctx) => {
-      const done = ctx.bookings.find((b) => b.status === 'concluido');
+      const done = clientBooking(ctx, (b) => b.status === 'concluido');
       return done ? `/booking/${done.id}` : '/client/bookings';
     },
   },
@@ -209,7 +239,7 @@ const SCENARIOS: DemoScenario[] = [
     role: 'client',
     group: 'Cliente',
     resolve: (ctx) => {
-      const done = ctx.bookings.find((b) => b.status === 'concluido');
+      const done = clientBooking(ctx, (b) => b.status === 'concluido');
       return done ? `/booking/${done.id}` : '/client/bookings';
     },
   },
@@ -244,7 +274,7 @@ const SCENARIOS: DemoScenario[] = [
     role: 'client',
     group: 'Cliente',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => bk.flowKind === 'entrega');
+      const b = clientBooking(ctx, (bk) => bk.flowKind === 'entrega');
       return b ? `/help?bookingId=${b.id}&category=entrega_nao_recebida` : '/help';
     },
   },
@@ -383,8 +413,8 @@ const SCENARIOS: DemoScenario[] = [
     group: 'Ao vivo',
     resolve: (ctx) => {
       const b =
-        ctx.bookings.find((bk) => bk.status === 'a_caminho') ??
-        firstBooking(ctx, (bk) => bk.flowKind !== 'entrega' && isActive(bk));
+        clientBooking(ctx, (bk) => bk.status === 'a_caminho') ??
+        clientBooking(ctx, (bk) => bk.flowKind !== 'entrega' && isActive(bk));
       return b ? `/live/${b.id}` : '/client/bookings';
     },
   },
@@ -397,8 +427,8 @@ const SCENARIOS: DemoScenario[] = [
     group: 'Ao vivo',
     resolve: (ctx) => {
       const b =
-        ctx.bookings.find((bk) => bk.status === 'saiu_entrega') ??
-        firstBooking(ctx, (bk) => bk.flowKind === 'entrega');
+        clientBooking(ctx, (bk) => bk.status === 'saiu_entrega') ??
+        clientBooking(ctx, (bk) => bk.flowKind === 'entrega');
       return b ? `/live/${b.id}` : '/client/bookings';
     },
   },
@@ -411,7 +441,7 @@ const SCENARIOS: DemoScenario[] = [
     group: 'Ao vivo',
     network: 'slow',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => isActive(bk));
+      const b = clientBooking(ctx, (bk) => isLiveCapable(bk));
       return b ? `/live/${b.id}` : '/client/bookings';
     },
   },
@@ -424,7 +454,7 @@ const SCENARIOS: DemoScenario[] = [
     group: 'Ao vivo',
     network: 'offline',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => isActive(bk));
+      const b = clientBooking(ctx, (bk) => isLiveCapable(bk));
       return b ? `/live/${b.id}` : '/client/bookings';
     },
   },
@@ -437,7 +467,7 @@ const SCENARIOS: DemoScenario[] = [
     group: 'Ao vivo',
     network: 'online',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => isActive(bk));
+      const b = clientBooking(ctx, (bk) => isLiveCapable(bk));
       return b ? `/live/${b.id}` : '/client/bookings';
     },
   },
@@ -449,7 +479,7 @@ const SCENARIOS: DemoScenario[] = [
     role: 'client',
     group: 'Ao vivo',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => bk.flowKind === 'entrega');
+      const b = clientBooking(ctx, (bk) => bk.flowKind === 'entrega');
       return b ? `/help?bookingId=${b.id}&category=ausencia` : '/help';
     },
   },
@@ -461,7 +491,7 @@ const SCENARIOS: DemoScenario[] = [
     role: 'client',
     group: 'Ao vivo',
     resolve: (ctx) => {
-      const b = firstBooking(ctx, (bk) => bk.flowKind === 'entrega');
+      const b = clientBooking(ctx, (bk) => bk.flowKind === 'entrega');
       return b ? `/booking/${b.id}` : '/client/bookings';
     },
   },
@@ -628,6 +658,7 @@ export default function DemoCenterScreen() {
               <Chip
                 key={item}
                 label={item}
+                accessibilityLabel={`Grupo de cenários: ${item}`}
                 selected={!search && group === item}
                 onPress={() => {
                   setGroup(item);

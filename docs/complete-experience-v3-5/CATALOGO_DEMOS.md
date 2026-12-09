@@ -4,7 +4,7 @@ Rota: `/demo-center` · Implementação: `app/demo-center.tsx` · 42 cenários.
 
 Cada cenário define grupo, perfil inicial, ícone, descrição, rota e, quando aplicável, estado de rede. O lançamento troca o perfil ativo, registra o cenário e navega para a jornada real do aplicativo.
 
-## Cliente (21)
+## Cliente (23)
 
 | ID | Cenário | Rota |
 |---|---|---|
@@ -19,6 +19,7 @@ Cada cenário define grupo, perfil inicial, ícone, descrição, rota e, quando 
 | carrinho | Carrinho e checkout | `/cart` |
 | cupom | Cupom e benefícios | `/benefits` |
 | pagamento-simulado | Pagamento simulado | `/booking/:id` |
+| pagamento-aprovado | Pagamento aprovado | `/booking/:id` |
 | chef-fixo | Chef fixo | `/family` |
 | familia | DuChef Família | `/family` |
 | empresa | DuChef Empresas | `/events?mode=company` |
@@ -44,7 +45,7 @@ Cada cenário define grupo, perfil inicial, ícone, descrição, rota e, quando 
 | carteira | Carteira profissional | `/pro/profile` |
 | repasse | Repasse pendente | `/pro/profile` |
 
-## Administração (5)
+## Administração (4)
 
 | ID | Cenário | Rota |
 |---|---|---|
@@ -52,9 +53,8 @@ Cada cenário define grupo, perfil inicial, ícone, descrição, rota e, quando 
 | auditoria | Auditoria | `/admin?module=audit` |
 | seguranca | Segurança | `/admin?module=security` |
 | disputa | Disputa | `/admin?module=disputes` |
-| — | Privacidade (cliente) | `/client/profile` |
 
-## Ao vivo (8)
+## Ao vivo (7)
 
 | ID | Cenário | Rede simulada |
 |---|---|---|

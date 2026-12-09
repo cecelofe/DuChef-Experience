@@ -2,9 +2,9 @@ name: DuChef V2.1 CI
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'quality/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'feature/**', 'quality/**']
 
 jobs:
   quality-and-e2e:

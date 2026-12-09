@@ -8,10 +8,13 @@ import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, Layout } from '@/src/theme/tokens';
 
 export default function ClientTabsLayout() {
-  const { palette, conversations } = useDuChef();
+  const { palette, conversations, userProfile } = useDuChef();
   const insets = useSafeAreaInsets();
   const { isDesktop } = useResponsive();
-  const unreadTotal = conversations.reduce((acc, c) => acc + c.unreadCount, 0);
+  // Only the signed-in demo client's conversations count toward the badge.
+  const unreadTotal = conversations
+    .filter((c) => c.clientName === userProfile.name)
+    .reduce((acc, c) => acc + c.unreadCount, 0);
   const bottomPad = Math.max(insets.bottom, Platform.OS === 'ios' ? 24 : 10);
 
   return (

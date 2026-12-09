@@ -1,0 +1,417 @@
+{
+  "generatedAt": "2026-12-08T23:49:37.047Z",
+  "environment": "DuChef V3.5 Quality Gate",
+  "metrics": {
+    "chefs": 150,
+    "approvedChefs": 138,
+    "dishes": 540,
+    "experiences": 80,
+    "categories": 36,
+    "reviews": 802,
+    "bookings": 303,
+    "deliveries": 126,
+    "proposals": 150,
+    "conversations": 100,
+    "coupons": 50,
+    "payouts": 108,
+    "tickets": 50,
+    "disputes": 25,
+    "recurringPlans": 40,
+    "adminClients": 40,
+    "companies": 25,
+    "events": 40,
+    "teams": 30,
+    "scenarios": 42
+  },
+  "summary": {
+    "checks": 57,
+    "passed": 57,
+    "failed": 0,
+    "warnings": 2
+  },
+  "checks": [
+    {
+      "name": "150+ profissionais",
+      "ok": true,
+      "detail": "150"
+    },
+    {
+      "name": "500+ pratos",
+      "ok": true,
+      "detail": "540"
+    },
+    {
+      "name": "80+ experiências",
+      "ok": true,
+      "detail": "80"
+    },
+    {
+      "name": "30+ categorias",
+      "ok": true,
+      "detail": "36"
+    },
+    {
+      "name": "800+ avaliações",
+      "ok": true,
+      "detail": "802"
+    },
+    {
+      "name": "200+ reservas",
+      "ok": true,
+      "detail": "303"
+    },
+    {
+      "name": "80+ entregas",
+      "ok": true,
+      "detail": "126"
+    },
+    {
+      "name": "150+ propostas",
+      "ok": true,
+      "detail": "150"
+    },
+    {
+      "name": "100+ conversas",
+      "ok": true,
+      "detail": "100"
+    },
+    {
+      "name": "50 cupons",
+      "ok": true,
+      "detail": "50"
+    },
+    {
+      "name": "100+ repasses",
+      "ok": true,
+      "detail": "108"
+    },
+    {
+      "name": "50 chamados",
+      "ok": true,
+      "detail": "50"
+    },
+    {
+      "name": "25 disputas",
+      "ok": true,
+      "detail": "25"
+    },
+    {
+      "name": "40 recorrências",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "25 empresas",
+      "ok": true,
+      "detail": "25"
+    },
+    {
+      "name": "40 eventos",
+      "ok": true,
+      "detail": "40"
+    },
+    {
+      "name": "30 equipes",
+      "ok": true,
+      "detail": "30"
+    },
+    {
+      "name": "IDs de chef únicos",
+      "ok": true,
+      "detail": "chef.id"
+    },
+    {
+      "name": "IDs de prato únicos",
+      "ok": true,
+      "detail": "dish.id"
+    },
+    {
+      "name": "IDs de experiência únicos",
+      "ok": true,
+      "detail": "experience.id"
+    },
+    {
+      "name": "IDs de categoria únicos",
+      "ok": true,
+      "detail": "category.id"
+    },
+    {
+      "name": "Códigos de reserva únicos",
+      "ok": true,
+      "detail": "booking.code"
+    },
+    {
+      "name": "Códigos de proposta únicos",
+      "ok": true,
+      "detail": "proposal.code"
+    },
+    {
+      "name": "IDs de conversa únicos",
+      "ok": true,
+      "detail": "conversation.id"
+    },
+    {
+      "name": "Códigos de cupom únicos",
+      "ok": true,
+      "detail": "coupon.code"
+    },
+    {
+      "name": "IDs de repasse únicos",
+      "ok": true,
+      "detail": "payout.id"
+    },
+    {
+      "name": "IDs de recorrência únicos",
+      "ok": true,
+      "detail": "recurring.id"
+    },
+    {
+      "name": "Integridade dos 150 perfis",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Nomes de profissionais sem duplicidade",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Pratos ligados a chefs existentes",
+      "ok": true,
+      "detail": "dish.chefId"
+    },
+    {
+      "name": "Pratos com preço válido",
+      "ok": true,
+      "detail": "price/prep"
+    },
+    {
+      "name": "Experiências ligadas a chefs existentes",
+      "ok": true,
+      "detail": "experience.chefId"
+    },
+    {
+      "name": "Experiências com faixa de convidados válida",
+      "ok": true,
+      "detail": "guests/price"
+    },
+    {
+      "name": "Avaliações ligadas a chefs existentes",
+      "ok": true,
+      "detail": "review.chefId"
+    },
+    {
+      "name": "Avaliações com notas válidas",
+      "ok": true,
+      "detail": "rating"
+    },
+    {
+      "name": "Categorias principais = 7",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "Todas as categorias com ícone/imagem",
+      "ok": true,
+      "detail": "icon/image"
+    },
+    {
+      "name": "Reservas com chef/menu válidos",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Invariantes financeiras das reservas",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Pagamento antes da execução",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Fluxo de entrega consistente",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Propostas íntegras e aceites vinculados",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Repasses reconciliados",
+      "ok": true,
+      "detail": "0 problemas"
+    },
+    {
+      "name": "Conversas ligadas a chefs existentes",
+      "ok": true,
+      "detail": "conversation.chefId/messages"
+    },
+    {
+      "name": "Recorrências com chef e ocorrências válidas",
+      "ok": true,
+      "detail": "recurring.chefId/occurrences"
+    },
+    {
+      "name": "Disputas com reserva conhecida",
+      "ok": true,
+      "detail": "dispute.bookingCode"
+    },
+    {
+      "name": "Clientes administrativos únicos",
+      "ok": true,
+      "detail": "adminClient.id"
+    },
+    {
+      "name": "Sem CPF/CNPJ não mascarado",
+      "ok": true,
+      "detail": "regex PII"
+    },
+    {
+      "name": "Endereços sintéticos explicitamente rotulados",
+      "ok": true,
+      "detail": "generated addresses"
+    },
+    {
+      "name": "36 cenários obrigatórios cobertos",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Catálogo com 40+ cenários",
+      "ok": true,
+      "detail": "42"
+    },
+    {
+      "name": "Motor — events",
+      "ok": true,
+      "detail": "calculateBookingPrice + requestQuote por profissional"
+    },
+    {
+      "name": "Motor — family",
+      "ok": true,
+      "detail": "createRecurringPlan (validação de recorrência)"
+    },
+    {
+      "name": "Motor — kitchen",
+      "ok": true,
+      "detail": "updateBookingStatus (transições validadas)"
+    },
+    {
+      "name": "Motor — cart",
+      "ok": true,
+      "detail": "validateCoupon + aritmética em centavos; ledger próprio de pedido demo"
+    },
+    {
+      "name": "Motor — agora",
+      "ok": true,
+      "detail": "aceite simulado encaminha para o wizard validado; não cria Booking"
+    },
+    {
+      "name": "Motor — benefits",
+      "ok": true,
+      "detail": "benefícios somente locais; sem pagamento real"
+    }
+  ],
+  "errors": [],
+  "warnings": [
+    "Reserva concluída sem avaliação: DC-2026-842",
+    "Catálogo real possui 42 cenários em 4 grupos; 36 cenários obrigatórios cobertos."
+  ],
+  "generatedDatasetSummary": {
+    "chefs": 120,
+    "extraDishes": 240,
+    "categories": 21,
+    "experiences": 60,
+    "reviews": 750,
+    "bookings": 280,
+    "proposals": 138,
+    "conversations": 85,
+    "payouts": 100,
+    "coupons": 44,
+    "supportTickets": 45,
+    "disputes": 22,
+    "recurringPlans": 39,
+    "companies": 25,
+    "events": 40,
+    "teams": 30
+  },
+  "scenarioTitles": [
+    "Cliente novo",
+    "Cliente com histórico",
+    "Busca de chef",
+    "Contratação imediata",
+    "Orçamento concorrente",
+    "Evento completo",
+    "Contratação de equipe",
+    "Pedido de refeição",
+    "Carrinho e checkout",
+    "Cupom e benefícios",
+    "Pagamento simulado",
+    "Pagamento aprovado",
+    "Chef fixo",
+    "DuChef Família",
+    "DuChef Empresas",
+    "Restrição alimentar",
+    "Pedido concluído",
+    "Avaliação",
+    "Cancelamento",
+    "Estorno",
+    "Problema de entrega",
+    "Suporte",
+    "Disputa",
+    "Chef recém-cadastrado",
+    "Chef aguardando verificação",
+    "Chef com agenda cheia",
+    "Chef com solicitações",
+    "Profissional em atendimento",
+    "Modo cozinha",
+    "Carteira profissional",
+    "Repasse pendente",
+    "Operação administrativa",
+    "Auditoria",
+    "Segurança",
+    "Privacidade e LGPD",
+    "Chef a caminho",
+    "Entrega ao vivo",
+    "Profissional atrasado",
+    "Perda de conexão",
+    "Reconexão",
+    "Destinatário ausente",
+    "Entrega concluída"
+  ],
+  "engineChecks": {
+    "events": {
+      "usesEngine": true,
+      "detail": "calculateBookingPrice + requestQuote por profissional"
+    },
+    "family": {
+      "usesEngine": true,
+      "detail": "createRecurringPlan (validação de recorrência)"
+    },
+    "kitchen": {
+      "usesEngine": true,
+      "detail": "updateBookingStatus (transições validadas)"
+    },
+    "cart": {
+      "usesEngine": true,
+      "detail": "validateCoupon + aritmética em centavos; ledger próprio de pedido demo"
+    },
+    "agora": {
+      "usesEngine": true,
+      "detail": "aceite simulado encaminha para o wizard validado; não cria Booking"
+    },
+    "benefits": {
+      "usesEngine": true,
+      "detail": "benefícios somente locais; sem pagamento real"
+    }
+  },
+  "privacy": {
+    "cpfCnpj": true,
+    "userEmailDemo": true,
+    "verificationProfilesMasked": true
+  }
+}

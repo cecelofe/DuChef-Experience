@@ -10,8 +10,8 @@
 | Experiências (`Experience`) | 80 | 20 + 60 |
 | Categorias (`Category`) | 36 | 15 + 21 |
 | Avaliações (`Review`) | 802 | 52 + 750 |
-| Reservas (`Booking`) | 301 | 21 + 280 |
-| Entregas | 125 | reservas com `flowKind=entrega` |
+| Reservas (`Booking`) | 303 | 21 + 2 live demo + 280 |
+| Entregas | 126 | reservas com `flowKind=entrega` |
 | Propostas (`QuoteProposal`) | 150 | 12 + 138 |
 | Conversas (`Conversation`) | 100 | 15 + 85 |
 | Cupons (`Coupon`) | 50 | 6 + 44 |

@@ -41,6 +41,8 @@ export default function CleanChatScreen() {
     conversations,
     chefs,
     bookings,
+    userProfile,
+    proSettings,
     sendMessage,
     resendMessage,
     acceptProposalInChat,
@@ -56,6 +58,13 @@ export default function CleanChatScreen() {
   const relatedBooking = bookings.find(
     (b) => b.chefId === conv?.chefId && b.clientName === conv?.clientName
   );
+  const authorized = Boolean(
+    conv &&
+      (role === 'admin' ||
+        (role === 'pro'
+          ? conv.chefId === proSettings.activeChefId
+          : conv.clientName === userProfile.name))
+  );
 
   const [text, setText] = useState('');
   const [recording, setRecording] = useState(false);
@@ -64,10 +73,10 @@ export default function CleanChatScreen() {
   const [busyMsgId, setBusyMsgId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (conv && conv.unreadCount > 0) {
+    if (conv && authorized && conv.unreadCount > 0) {
       markConversationRead(conv.id);
     }
-  }, [conv, markConversationRead]);
+  }, [conv, authorized, markConversationRead]);
 
   if (!conv || !chef) {
     return (
@@ -76,6 +85,20 @@ export default function CleanChatScreen() {
           icon="chatbubble-outline"
           title="Conversa não encontrada"
           description="Volte para a lista de mensagens."
+          actionLabel="Voltar"
+          onAction={() => router.back()}
+        />
+      </View>
+    );
+  }
+
+  if (!authorized) {
+    return (
+      <View style={[styles.root, { backgroundColor: palette.background, justifyContent: 'center', padding: 20 }]}>
+        <EmptyState
+          icon="lock-closed-outline"
+          title="Acesso restrito à conversa"
+          description="Somente o cliente titular e o profissional do atendimento podem abrir esta conversa."
           actionLabel="Voltar"
           onAction={() => router.back()}
         />
