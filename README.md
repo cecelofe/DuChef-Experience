@@ -24,7 +24,7 @@
 - **Admin 360** com 22 módulos em 6 grupos e RBAC simulado.
 - **DuChef Live corrigido**: GPS real não exibe âncoras ilustrativas como posição real, validação de coordenadas, relay opcional com tokens separados, proteção contra sobrescrita e retenção.
 - **Providers tipados** (`Auth`, `Payment`, `Map`, `Location`, `Realtime`, `Notification`, `Storage`, `AI`, `Data`) prontos para integração real.
-- **Dados sintéticos determinísticos**: 150 chefs (138 aprovados), 540 pratos, 180 cardápios, 80 experiências, 36 categorias, 802 avaliações, 301 reservas (125 entregas), 150 propostas, 100 conversas, 50 cupons, 108 repasses, 50 chamados, 25 disputas, 40 recorrências, 25 empresas, 40 eventos e 30 equipes.
+- **Dados sintéticos determinísticos**: 150 chefs (138 aprovados), 540 pratos, 180 cardápios, 80 experiências, 36 categorias, 802 avaliações, 303 reservas (126 entregas), 150 propostas, 100 conversas, 50 cupons, 108 repasses, 50 chamados, 25 disputas, 40 recorrências, 25 empresas, 40 eventos e 30 equipes.
 
 ---
 
@@ -97,3 +97,5 @@ O padrão é `demo`. `EXPO_PUBLIC_DUCHEF_PROVIDER=api` seleciona os contratos re
 - [Catálogo de demos](./docs/complete-experience-v3-5/CATALOGO_DEMOS.md)
 - [Relatório de testes](./docs/complete-experience-v3-5/RELATORIO_DE_TESTES.md)
 - [Relatório final](./docs/complete-experience-v3-5/RELATORIO_FINAL.md)
+- [Quality Gate final](./docs/complete-experience-v3-5/QUALITY_GATE_V35.md)
+- [Prontidão para dados reais](./docs/complete-experience-v3-5/RELATORIO_PRONTIDAO_DADOS_REAIS.md)

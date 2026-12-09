@@ -21,7 +21,7 @@ test.describe('DuChef V3.5 — Complete Experience 360', () => {
     await expect(page.getByText('Benefícios', { exact: true }).first()).toBeVisible();
 
     await page.goto('/demo-center');
-    await page.getByRole('button', { name: 'Profissional', exact: true }).last().click();
+    await page.getByRole('button', { name: 'Grupo de cenários: Profissional' }).click();
     await page.getByText('Modo cozinha', { exact: true }).click();
     await expect(page).toHaveURL(/\/kitchen/);
     await expect(page.getByText('OPERAÇÃO DE PREPARO · DEMONSTRAÇÃO')).toBeVisible();

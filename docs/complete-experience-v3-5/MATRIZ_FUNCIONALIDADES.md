@@ -49,7 +49,7 @@ Classificação: **F** funcional · **D** demonstrativa funcional · **P** parci
 | Benefícios | Cupons, pontos, indicação, vale-presente | D | `app/benefits.tsx` | Manual |
 | Benefícios | Clube e QR ilustrativo | D | idem | Manual |
 | Dados | 150 chefs, 540 pratos, 80 experiências, 36 categorias | F | `src/data` | Unit V3.5 |
-| Dados | 802 avaliações, 301 reservas, 150 propostas, 100 conversas | F | idem | Unit V3.5 |
+| Dados | 802 avaliações, 303 reservas, 150 propostas, 100 conversas | F | idem | Unit V3.5 |
 | Arquitetura | Providers tipados demo/API | F/D | `src/providers` | Unit V3.5 |
 | Segurança | LGPD demo, exportação, anonimização | F/D | `privacyAndAudit`, perfil | E2E V3-2 |
 | Segurança | RLS de produção | API | `docs/marketplace-v3/DATABASE_SCHEMA.sql` | Backlog |

@@ -26,7 +26,7 @@
 
 ### Arquitetura e dados
 - Providers tipados com implementação demo funcional e stubs de API que falham explicitamente.
-- Dataset determinístico: 150 chefs, 540 pratos, 180 cardápios, 80 experiências, 36 categorias, 802 avaliações, 301 reservas (125 entregas), 150 propostas, 100 conversas, 50 cupons, 108 repasses, 50 chamados, 25 disputas, 40 recorrências, 25 empresas, 40 eventos, 30 equipes.
+- Dataset determinístico: 150 chefs, 540 pratos, 180 cardápios, 80 experiências, 36 categorias, 802 avaliações, 303 reservas (126 entregas), 150 propostas, 100 conversas, 50 cupons, 108 repasses, 50 chamados, 25 disputas, 40 recorrências, 25 empresas, 40 eventos, 30 equipes.
 - DuChef Live com vitrine honesta de GPS, validação, relay opcional com tokens separados, proteção contra sobrescrita e retenção.
 
 ### Qualidade
@@ -35,7 +35,8 @@
 - `npm test`: 22/22 testes de domínio.
 - `npx expo export --platform web`: sucesso.
 - `npx expo export --platform all --output-dir dist-native`: bundles web, iOS e Android (Hermes) gerados.
-- `npx playwright test`: 14/14 testes E2E, incluindo 15 viewports × 11 rotas sem overflow horizontal.
+- `npx playwright test`: 26/26 testes E2E (14 certificados + 12 do Quality Gate), incluindo 30 rotas × 3 viewports, 42 cenários e 15 viewports sem overflow horizontal.
+- Quality Gate independente aprovado após correções de segregação, mobile e Live; ver `QUALITY_GATE_V35.md`.
 
 ---
 

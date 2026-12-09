@@ -1,0 +1,722 @@
+[
+  {
+    "route": "/",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/onboarding",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/client",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/client/explore",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/client/bookings",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/client/messages",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/client/profile",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/find-chef",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/chef/chef-1",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/experience/exp-01",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/booking/new?chefId=chef-1",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/booking/bk-01",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/chat/conv-01",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/live/bk-01",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/help",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro/agenda",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro/services",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro/messages",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro/profile",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=audit",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/demo-center",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/cart",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/agora",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/events",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/events?mode=company",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/family",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/benefits",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/kitchen",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/onboarding",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/client",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/client/explore",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/client/bookings",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/client/messages",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/client/profile",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/find-chef",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/chef/chef-1",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/experience/exp-01",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/booking/new?chefId=chef-1",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/booking/bk-01",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/chat/conv-01",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/live/bk-01",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/help",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro/agenda",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro/services",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro/messages",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro/profile",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=audit",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/demo-center",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/cart",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/agora",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/events",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/events?mode=company",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/family",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/benefits",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/kitchen",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/onboarding",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/client",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/client/explore",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/client/bookings",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/client/messages",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/client/profile",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/find-chef",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/chef/chef-1",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/experience/exp-01",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/booking/new?chefId=chef-1",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/booking/bk-01",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/chat/conv-01",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/live/bk-01",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/help",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro/agenda",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro/services",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro/messages",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro/profile",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=audit",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/demo-center",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/cart",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/agora",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/events",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/events?mode=company",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/family",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/benefits",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/kitchen",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  }
+]

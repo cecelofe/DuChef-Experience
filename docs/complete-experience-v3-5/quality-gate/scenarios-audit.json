@@ -1,0 +1,342 @@
+{
+  "total": 42,
+  "completed": 42,
+  "results": [
+    {
+      "id": "cliente-novo",
+      "title": "Cliente novo",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/onboarding",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "cliente-historico",
+      "title": "Cliente com histórico",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/client/bookings",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "busca-chef",
+      "title": "Busca de chef",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/client/explore",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "contratacao-imediata",
+      "title": "Contratação imediata",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/agora",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "orcamento-concorrente",
+      "title": "Orçamento concorrente",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/client/bookings?tab=proposals",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "evento-completo",
+      "title": "Evento completo",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/events",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "equipe",
+      "title": "Contratação de equipe",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/events?mode=team",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "pedido-refeicao",
+      "title": "Pedido de refeição",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/cart",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "carrinho",
+      "title": "Carrinho e checkout",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/cart",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "cupom",
+      "title": "Cupom e benefícios",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/benefits",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "pagamento-simulado",
+      "title": "Pagamento simulado",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/booking/bk-01",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "pagamento-aprovado",
+      "title": "Pagamento aprovado",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/booking/bk-live-presencial",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "chef-fixo",
+      "title": "Chef fixo",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/family",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "familia",
+      "title": "DuChef Família",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/family",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "empresa",
+      "title": "DuChef Empresas",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/events?mode=company",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "restricao-alimentar",
+      "title": "Restrição alimentar",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/find-chef",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "pedido-concluido",
+      "title": "Pedido concluído",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/booking/bk-03",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "avaliacao",
+      "title": "Avaliação",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/booking/bk-03",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "cancelamento",
+      "title": "Cancelamento",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/booking/bk-01",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "estorno",
+      "title": "Estorno",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/client/bookings?tab=history",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "problema-entrega",
+      "title": "Problema de entrega",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/help?bookingId=bk-live-entrega&category=entrega_nao_recebida",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "suporte",
+      "title": "Suporte",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/help",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "disputa",
+      "title": "Disputa",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=disputes",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "chef-recem-cadastrado",
+      "title": "Chef recém-cadastrado",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro/profile?state=new",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "chef-verificacao",
+      "title": "Chef aguardando verificação",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro/profile?state=pending",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "agenda-cheia",
+      "title": "Chef com agenda cheia",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro/agenda",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "solicitacoes",
+      "title": "Chef com solicitações",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "em-atendimento",
+      "title": "Profissional em atendimento",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "modo-cozinha",
+      "title": "Modo cozinha",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/kitchen",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "carteira",
+      "title": "Carteira profissional",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro/profile",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "repasse",
+      "title": "Repasse pendente",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro/profile",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "operacao",
+      "title": "Operação administrativa",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "auditoria",
+      "title": "Auditoria",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=audit",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "seguranca",
+      "title": "Segurança",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=security",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "privacidade",
+      "title": "Privacidade e LGPD",
+      "group": "Cliente",
+      "destination": "http://127.0.0.1:8090/client/profile",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-chef-caminho",
+      "title": "Chef a caminho",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/live/bk-live-presencial",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-entrega",
+      "title": "Entrega ao vivo",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/live/bk-live-entrega",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-atraso",
+      "title": "Profissional atrasado",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/live/bk-live-presencial",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-offline",
+      "title": "Perda de conexão",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/live/bk-live-presencial",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-reconexao",
+      "title": "Reconexão",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/live/bk-live-presencial",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-ausente",
+      "title": "Destinatário ausente",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/help?bookingId=bk-live-entrega&category=ausencia",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "live-concluida",
+      "title": "Entrega concluída",
+      "group": "Ao vivo",
+      "destination": "http://127.0.0.1:8090/booking/bk-live-entrega",
+      "errors": [],
+      "ok": true
+    }
+  ]
+}

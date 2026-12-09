@@ -19,7 +19,7 @@
 | 5 | Navegação | ✅ | Tabs Cliente/Pro responsivas, atalhos Demo Center, rotas antigas preservadas |
 | 6 | Acabamento visual | ✅ | Home marketplace, perfil com abas, estados vazios/erro/loading, modo escuro mantido |
 | 7 | Demo Center | ✅ | 42 cenários em `app/demo-center.tsx` + runtime de rede |
-| 8 | Dados sintéticos | ✅ | 150 chefs, 540 pratos, 802 avaliações, 301 reservas, 100 conversas, etc. |
+| 8 | Dados sintéticos | ✅ | 150 chefs, 540 pratos, 802 avaliações, 303 reservas, 100 conversas, etc. |
 | 9 | Jornada Cliente | ✅ | Home, busca, perfil, checkout, sacola, benefícios, família, eventos, Agora |
 | 10 | Jornada Profissional | ✅ | Hoje, agenda, serviços, mensagens, perfil, Modo Cozinha |
 | 11 | Jornada Administrador | ✅ | 22 módulos em 6 grupos, RBAC demo, deep links `?module=` |
@@ -27,8 +27,10 @@
 | 13 | Marketplace e eventos | ✅ | Filtros completos, comparação, eventos/equipes e orçamentos consolidados |
 | 14 | Segurança e regras | ✅ | 22 testes de domínio; finanças em centavos preservadas; tokens separados no relay |
 | 15 | Preparação de integrações | ✅ | `src/providers` com contratos e demo funcional; API falha explicitamente |
-| 16 | Testes | ✅ | typecheck, lint, 22 unit, 14 E2E, export web |
-| 17 | Certificação e entrega | ✅ | Documentação, screenshots, commit, push e PR |
+| 16 | Testes | ✅ | typecheck, lint, 22 unit, 26 E2E, 30 rotas × 3 viewports, 42 cenários, export web |
+| 17 | Certificação e entrega | ✅ | Documentação, screenshots, commit, push e PR #4 |
+| 18 | Quality Gate final independente | ✅ | 30 rotas × 3 viewports, 42 cenários, 57 checagens de dados, correções de permissões e mobile; ver `QUALITY_GATE_V35.md` |
+| 19 | Prontidão para dados reais | ✅ | `RELATORIO_PRONTIDAO_DADOS_REAIS.md` |
 
 ## Comandos de verificação
 
