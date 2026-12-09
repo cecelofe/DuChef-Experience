@@ -1,4 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
 import {
   Modal,
@@ -36,6 +37,7 @@ type ToolSheet =
   | 'assistente';
 
 export default function ProServicesScreen() {
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const {
     palette,
@@ -159,6 +161,21 @@ export default function ProServicesScreen() {
                 <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
               </Pressable>
             ))}
+            <Pressable
+              onPress={() => router.push('/pro-inventory')}
+              style={[styles.menuRow, { backgroundColor: palette.surface, borderColor: palette.border }]}
+            >
+              <View style={[styles.menuIcon, { backgroundColor: palette.primarySoft }]}>
+                <Ionicons name="file-tray-stacked-outline" size={20} color={palette.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.menuTitle, { color: palette.text }]}>Estoque & Fichas técnicas</Text>
+                <Text style={[styles.sub, { color: palette.textSecondary }]}>
+                  Lotes, validade, receitas, custos e lista de compras
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
+            </Pressable>
           </View>
         </View>
       </ScrollView>

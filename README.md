@@ -1,15 +1,32 @@
-# DuChef V3.5 — Complete Experience 360
+# DuChef V4 — Offline Complete Admin & SQL Migration Ready
 
 > **Seu chef, do seu jeito.**
-> Aplicativo demonstrativo DuChef em React Native + Expo Router + TypeScript, com jornadas completas de Cliente, Profissional, Administrador e Central de Demonstração.
+> Aplicativo demonstrativo DuChef em React Native + Expo Router + TypeScript, com jornadas completas de Cliente, Profissional, Administrador, Entregador e Central de Demonstração.
 
-**Branch desta entrega:** `feature/duchef-v3-5-complete-experience`
-**Base certificada:** V3 `4ca8dc2` (PR #3 preservado)
-**Documentação completa:** [`docs/complete-experience-v3-5/`](./docs/complete-experience-v3-5/)
+**Branch desta entrega:** `feature/duchef-v4-offline-admin-sql`
+**Base aprovada:** `quality/duchef-v3-5-final-gate` @ `60473ff` (PR #5 preservado)
+**Documentação V4:** [`docs/v4-offline-complete/`](./docs/v4-offline-complete/)
+**Pacote SQL:** [`database/`](./database/)
 
 ---
 
-## Destaques da V3.5
+## Destaques da V4
+
+- **Admin com 29 módulos**, incluindo Pedidos, Entregadores, Eventos & Equipes, Empresas, Catálogo, Campanhas e Dados & Migração.
+- **Dashboard executivo derivado** com filtros de período/cidade/modalidade, GMV, ticket médio, cancelamentos e gráficos.
+- **Persistência local tipada** (`DemoDataContext`) para famílias, empresas, eventos, equipes, campanhas, vales, fidelidade, estoque, receitas, sacola, chamados, entregadores, settings e auditoria.
+- **Pacote PostgreSQL/Supabase** com 13 migrações, 92 tabelas, 95 políticas RLS, 9 views, funções/triggers, seeds e testes — executado em PostgreSQL 17.6 descartável local.
+- **Exportação JSON/CSV/SQL** com UUID determinístico, validação, dry-run e histórico local; SQL importado com sucesso em banco limpo.
+- **Painel do entregador** com aceite, retirada, rota, PIN e ganhos demo.
+- **Estoque & fichas técnicas do Pro** com lotes, validade, custos e lista de compras.
+- **47 cenários** no Demo Center (42 preservados + 5 novos).
+- **24 testes de domínio** e **32 testes E2E**; 36 rotas × 3 viewports sem overflow.
+
+> Nenhum banco remoto, Supabase Cloud, PSP ou API externa está conectado. Nenhum dado real é usado. O SQL foi executado apenas em container descartável local.
+
+---
+
+## Destaques históricos da V3.5
 
 - **Design System centralizado**: tokens de cor/tipografia/espaçamento/breakpoints, `useResponsive`, `ScreenScroll`, `PageHeader`, `ResponsiveGrid`, `SectionCard`, `StatTile`, `TwoColumn`.
 - **Responsividade real**: tabs laterais no desktop, grids 1–4 colunas, rail de filtros, checkout com resumo lateral e matriz E2E de 320 px a 1920 px sem overflow horizontal.
@@ -31,7 +48,7 @@
 ## Como executar
 
 ```bash
-cd ~/Downloads/DuChef-V3.5
+cd ~/Downloads/DuChef-V4-Offline
 npm install
 
 npm run web        # desenvolvimento web

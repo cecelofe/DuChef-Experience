@@ -240,6 +240,54 @@
     "errors": []
   },
   {
+    "route": "/courier",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/pro-inventory",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=data_migration",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=companies",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=orders",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=couriers",
+    "viewport": "desktop",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 900,
+    "errors": []
+  },
+  {
     "route": "/",
     "viewport": "tablet",
     "ok": true,
@@ -480,6 +528,54 @@
     "errors": []
   },
   {
+    "route": "/courier",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/pro-inventory",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=data_migration",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=companies",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=orders",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=couriers",
+    "viewport": "tablet",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 1180,
+    "errors": []
+  },
+  {
     "route": "/",
     "viewport": "mobile",
     "ok": true,
@@ -713,6 +809,54 @@
   },
   {
     "route": "/kitchen",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/courier",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/pro-inventory",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=data_migration",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=companies",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=orders",
+    "viewport": "mobile",
+    "ok": true,
+    "overflow": false,
+    "scrollHeight": 844,
+    "errors": []
+  },
+  {
+    "route": "/admin?module=couriers",
     "viewport": "mobile",
     "ok": true,
     "overflow": false,

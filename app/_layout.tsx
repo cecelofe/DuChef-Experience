@@ -13,6 +13,7 @@ import { ActivityIndicator, Platform, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ToastBanner } from '@/src/components/ui/CleanPrimitives';
 import { CartProvider } from '@/src/store/CartContext';
+import { DemoDataProvider } from '@/src/store/DemoDataContext';
 import { DemoRuntimeProvider } from '@/src/store/DemoRuntimeContext';
 import { DuChefProvider, useDuChef } from '@/src/store/DuChefContext';
 
@@ -68,6 +69,8 @@ function AppNavigator() {
         <Stack.Screen name="events" />
         <Stack.Screen name="family" />
         <Stack.Screen name="benefits" />
+        <Stack.Screen name="courier" />
+        <Stack.Screen name="pro-inventory" />
       </Stack>
       <ToastBanner />
     </View>
@@ -101,7 +104,9 @@ export default function RootLayout() {
       <DuChefProvider>
         <CartProvider>
           <DemoRuntimeProvider>
-            <AppNavigator />
+            <DemoDataProvider>
+              <AppNavigator />
+            </DemoDataProvider>
           </DemoRuntimeProvider>
         </CartProvider>
       </DuChefProvider>

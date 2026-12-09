@@ -14,16 +14,11 @@ import {
 import { PageHeader, ResponsiveGrid, ScreenScroll, SectionCard, StatTile } from '@/src/components/ui/Layout';
 import { ALLERGY_OPTIONS } from '@/src/data/seed';
 import { useResponsive } from '@/src/hooks/useResponsive';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { RecurrenceFrequency, ServiceModalityId } from '@/src/types/duchef';
 import { getRelativeIsoDate } from '@/src/utils/dates';
-
-interface FamilyMember {
-  id: string;
-  name: string;
-  restrictions: string[];
-}
 
 const FREQUENCY_LABEL: Record<RecurrenceFrequency, string> = {
   semanal: 'Semanal',
@@ -53,6 +48,10 @@ export default function FamilyScreen() {
     updateRecurringPlanStatus,
     showToast,
   } = useDuChef();
+  const { families, addFamilyMember, removeFamilyMember } = useDemoData();
+  const family =
+    families.find((item) => item.ownerName === userProfile.name) ?? families[0];
+  const members = family?.members ?? [];
 
   const approvedChefs = useMemo(
     () => chefs.filter((c) => c.approvalStatus === 'approved'),
@@ -72,10 +71,6 @@ export default function FamilyScreen() {
     chef ? chef.startingPrice * 4 : 400
   );
 
-  const [members, setMembers] = useState<FamilyMember[]>([
-    { id: 'm1', name: userProfile.name, restrictions: ['Sem Glúten'] },
-    { id: 'm2', name: 'Convidado adicional', restrictions: [] },
-  ]);
   const [newMemberName, setNewMemberName] = useState('');
   const [newMemberRestrictions, setNewMemberRestrictions] = useState<string[]>([]);
 
@@ -101,13 +96,19 @@ export default function FamilyScreen() {
       showToast('Nome inválido', 'Informe ao menos 2 caracteres.', 'warning');
       return;
     }
-    setMembers((prev) => [
-      ...prev,
-      { id: `m-${Date.now()}`, name: clean, restrictions: newMemberRestrictions },
-    ]);
+    if (!family) {
+      showToast('Família indisponível', 'Nenhum perfil familiar foi inicializado.', 'warning');
+      return;
+    }
+    addFamilyMember(family.id, {
+      name: clean,
+      ageGroup: 'adulto',
+      restrictions: newMemberRestrictions,
+      preferences: [],
+    });
     setNewMemberName('');
     setNewMemberRestrictions([]);
-    showToast('Membro adicionado (Demo)', clean, 'success');
+    showToast('Membro adicionado', clean, 'success');
   };
 
   const startPlan = () => {
@@ -168,9 +169,9 @@ export default function FamilyScreen() {
                       : 'Sem restrições declaradas'}
                   </Text>
                 </View>
-                {member.id !== 'm1' ? (
+                {member.id !== family?.members[0]?.id ? (
                   <Pressable
-                    onPress={() => setMembers((prev) => prev.filter((m) => m.id !== member.id))}
+                    onPress={() => family && removeFamilyMember(family.id, member.id)}
                     accessibilityLabel={`Remover ${member.name}`}
                   >
                     <Ionicons name="trash-outline" size={18} color={palette.danger} />

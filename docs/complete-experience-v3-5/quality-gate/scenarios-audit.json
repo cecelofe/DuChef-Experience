@@ -1,6 +1,6 @@
 {
-  "total": 42,
-  "completed": 42,
+  "total": 47,
+  "completed": 47,
   "results": [
     {
       "id": "cliente-novo",
@@ -235,6 +235,14 @@
       "ok": true
     },
     {
+      "id": "estoque-chef",
+      "title": "Estoque e fichas técnicas",
+      "group": "Profissional",
+      "destination": "http://127.0.0.1:8090/pro-inventory",
+      "errors": [],
+      "ok": true
+    },
+    {
       "id": "carteira",
       "title": "Carteira profissional",
       "group": "Profissional",
@@ -255,6 +263,38 @@
       "title": "Operação administrativa",
       "group": "Administração",
       "destination": "http://127.0.0.1:8090/admin",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "empresas-admin",
+      "title": "Empresas e centros de custo",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=companies",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "marketing-admin",
+      "title": "Campanhas de marketing",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=marketing",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "entregador-demo",
+      "title": "Painel do entregador",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/courier",
+      "errors": [],
+      "ok": true
+    },
+    {
+      "id": "dados-migracao",
+      "title": "Dados e migração",
+      "group": "Administração",
+      "destination": "http://127.0.0.1:8090/admin?module=data_migration",
       "errors": [],
       "ok": true
     },

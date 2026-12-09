@@ -13,6 +13,15 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiveMapView } from '@/src/components/live/LiveMapView';
+import { AdminBarChart } from '@/src/components/admin/AdminUI';
+import { CompaniesModule } from '@/src/components/admin/modules/CompaniesModule';
+import { CouriersModule } from '@/src/components/admin/modules/CouriersModule';
+import { DataMigrationModule } from '@/src/components/admin/modules/DataMigrationModule';
+import { EventsTeamsModule } from '@/src/components/admin/modules/EventsTeamsModule';
+import { MarketingModule } from '@/src/components/admin/modules/MarketingModule';
+import { OrdersModule } from '@/src/components/admin/modules/OrdersModule';
+import { ReviewsModule } from '@/src/components/admin/modules/ReviewsModule';
+import { SupportModule } from '@/src/components/admin/modules/SupportModule';
 import { BrandMark } from '@/src/components/ui/BrandMark';
 import {
   Button,
@@ -25,9 +34,11 @@ import { BOOKING_STATUS_META } from '@/src/services/bookingRules';
 import { ALL_SERVICE_MODALITIES } from '@/src/services/modalities';
 import { fromCents, toCents } from '@/src/services/pricing';
 import { canAdminAccessModule } from '@/src/services/privacyAndAudit';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatBRL, formatDateBR, Radii } from '@/src/theme/tokens';
 import { AdminRole } from '@/src/types/duchef';
+import { getRelativeIsoDate } from '@/src/utils/dates';
 
 type AdminModule =
   | 'overview'
@@ -36,7 +47,11 @@ type AdminModule =
   | 'verification'
   | 'services'
   | 'bookings'
+  | 'orders'
   | 'deliveries'
+  | 'couriers'
+  | 'events_teams'
+  | 'companies'
   | 'live_map'
   | 'finance'
   | 'commissions'
@@ -45,18 +60,26 @@ type AdminModule =
   | 'refunds'
   | 'coupons'
   | 'categories'
+  | 'catalog'
+  | 'marketing'
   | 'reviews'
   | 'support'
   | 'reports'
   | 'disputes'
   | 'audit'
   | 'security'
-  | 'settings';
+  | 'settings'
+  | 'data_migration';
 
 const ADMIN_ROLE_LABELS: { id: AdminRole; label: string }[] = [
   { id: 'super_admin', label: 'Super Admin' },
   { id: 'operacoes', label: 'Operações' },
   { id: 'financeiro', label: 'Financeiro' },
+  { id: 'atendimento', label: 'Atendimento' },
+  { id: 'marketing', label: 'Marketing' },
+  { id: 'verificacao', label: 'Documentos' },
+  { id: 'seguranca', label: 'Seg. & LGPD' },
+  { id: 'auditoria', label: 'Somente leitura' },
   { id: 'suporte_seguranca', label: 'Suporte & Seg.' },
 ];
 
@@ -77,7 +100,11 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
   { id: 'verification', label: 'Verificação', icon: 'shield-checkmark-outline' },
   { id: 'services', label: 'Serviços (13)', icon: 'albums-outline' },
   { id: 'bookings', label: 'Reservas', icon: 'calendar-outline' },
+  { id: 'orders', label: 'Pedidos', icon: 'receipt-outline' },
   { id: 'deliveries', label: 'Entregas', icon: 'bicycle-outline' },
+  { id: 'couriers', label: 'Entregadores', icon: 'bicycle-outline' },
+  { id: 'events_teams', label: 'Eventos & Equipes', icon: 'people-circle-outline' },
+  { id: 'companies', label: 'Empresas', icon: 'business-outline' },
   { id: 'live_map', label: 'Live Operacional', icon: 'navigate-outline' },
   { id: 'finance', label: 'Financeiro', icon: 'stats-chart-outline' },
   { id: 'commissions', label: 'Comissões', icon: 'pie-chart-outline' },
@@ -86,6 +113,8 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
   { id: 'refunds', label: 'Estornos demo', icon: 'return-down-back-outline' },
   { id: 'coupons', label: 'Cupons', icon: 'pricetag-outline' },
   { id: 'categories', label: 'Categorias', icon: 'list-outline' },
+  { id: 'catalog', label: 'Catálogo', icon: 'restaurant-outline' },
+  { id: 'marketing', label: 'Campanhas', icon: 'megaphone-outline' },
   { id: 'reviews', label: 'Avaliações', icon: 'star-outline' },
   { id: 'support', label: 'Suporte', icon: 'help-buoy-outline' },
   { id: 'reports', label: 'Denúncias', icon: 'flag-outline' },
@@ -93,16 +122,39 @@ const MODULES: { id: AdminModule; label: string; icon: keyof typeof Ionicons.gly
   { id: 'audit', label: 'Auditoria', icon: 'document-text-outline' },
   { id: 'security', label: 'Segurança', icon: 'lock-closed-outline' },
   { id: 'settings', label: 'Configurações', icon: 'settings-outline' },
+  { id: 'data_migration', label: 'Dados & Migração', icon: 'server-outline' },
 ];
 
-/** Grouped navigation keeps the 22 modules scannable instead of one long list. */
+/** Grouped navigation keeps every module scannable instead of one long list. */
+const OVERVIEW_PERIODS = [
+  { id: '30', label: '30 dias', cutoff: getRelativeIsoDate(-30) },
+  { id: '90', label: '90 dias', cutoff: getRelativeIsoDate(-90) },
+  { id: '365', label: '12 meses', cutoff: getRelativeIsoDate(-365) },
+  { id: 'all', label: 'Tudo', cutoff: '' },
+];
+
+const MONTH_KEYS = Array.from({ length: 6 }, (_, index) => {
+  const date = new Date();
+  date.setMonth(date.getMonth() - (5 - index));
+  return {
+    key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`,
+    label: date.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
+  };
+});
+
 const MODULE_GROUPS: { label: string; ids: AdminModule[] }[] = [
-  { label: 'Operação', ids: ['overview', 'bookings', 'deliveries', 'live_map', 'services'] },
-  { label: 'Marketplace', ids: ['clients', 'chefs', 'verification', 'categories', 'reviews', 'coupons'] },
+  {
+    label: 'Operação',
+    ids: ['overview', 'orders', 'bookings', 'deliveries', 'couriers', 'events_teams', 'live_map', 'services'],
+  },
+  {
+    label: 'Marketplace',
+    ids: ['clients', 'chefs', 'verification', 'categories', 'catalog', 'companies', 'reviews', 'coupons', 'marketing'],
+  },
   { label: 'Gestão de valores', ids: ['finance', 'commissions', 'payouts', 'cancellations', 'refunds'] },
-  { label: 'Atendimento', ids: ['support', 'reports', 'disputes'] },
+  { label: 'Suporte & disputas', ids: ['support', 'reports', 'disputes'] },
   { label: 'Conformidade', ids: ['audit', 'security'] },
-  { label: 'Plataforma', ids: ['settings'] },
+  { label: 'Plataforma', ids: ['settings', 'data_migration'] },
 ];
 
 export default function AdminSaaSScreen() {
@@ -118,7 +170,7 @@ export default function AdminSaaSScreen() {
     toggleTheme,
     chefs,
     categories,
-    reviews,
+    dishes,
     bookings,
     coupons,
     adminClients,
@@ -139,15 +191,15 @@ export default function AdminSaaSScreen() {
     toggleCategoryActive,
     toggleCouponActive,
     addCoupon,
-    toggleReviewVisibility,
-    updateSupportTicketStatus,
     updateReportStatus,
     updateDisputeStatus,
     updateBookingStatus,
     confirmSimulatedPayment,
     updatePlatformSettings,
     resetDemoData,
+    showToast,
   } = useDuChef();
+  const { settingsVersions, saveSettingsVersion, logAdminAction, resetV4Data } = useDemoData();
 
   const activeAdminRole = platformSettings.activeAdminRole ?? 'super_admin';
   const visibleModules = useMemo(
@@ -180,6 +232,9 @@ export default function AdminSaaSScreen() {
   const [newCouponVal, setNewCouponVal] = useState('15');
   const [newCouponType, setNewCouponType] = useState<'percent' | 'fixed'>('percent');
   const [commInput, setCommInput] = useState(String(platformSettings.commissionPercent));
+  const [overviewPeriod, setOverviewPeriod] = useState('all');
+  const [overviewCity, setOverviewCity] = useState('all');
+  const [overviewFlow, setOverviewFlow] = useState('all');
 
   const pendingChefs = useMemo(
     () => chefs.filter((c) => c.approvalStatus === 'pending'),
@@ -189,22 +244,63 @@ export default function AdminSaaSScreen() {
     () => bookings.filter((b) => b.status !== 'cancelado'),
     [bookings]
   );
+  const overviewCities = useMemo(
+    () => Array.from(new Set(chefs.map((c) => c.city))).sort(),
+    [chefs]
+  );
+  const overviewBookings = useMemo(() => {
+    const cutoff = OVERVIEW_PERIODS.find((p) => p.id === overviewPeriod)?.cutoff ?? '';
+    return activeBookingsList.filter((booking) => {
+      if (cutoff && booking.date < cutoff) return false;
+      const chef = chefs.find((c) => c.id === booking.chefId);
+      if (overviewCity !== 'all' && chef?.city !== overviewCity) return false;
+      if (overviewFlow !== 'all' && (booking.flowKind ?? 'presencial') !== overviewFlow) return false;
+      return true;
+    });
+  }, [activeBookingsList, overviewPeriod, overviewCity, overviewFlow, chefs]);
   const gmvTotalCents = useMemo(
-    () => activeBookingsList.reduce((acc, b) => acc + b.totalPriceCents, 0),
-    [activeBookingsList]
+    () => overviewBookings.reduce((acc, b) => acc + b.totalPriceCents, 0),
+    [overviewBookings]
   );
   const commissionsTotalCents = useMemo(
     () =>
-      activeBookingsList.reduce(
+      overviewBookings.reduce(
         (acc, b) => acc + b.platformCommissionCents + b.platformFeeCents - b.discountAmountCents,
         0
       ),
-    [activeBookingsList]
+    [overviewBookings]
   );
   const chefNetTotalCents = useMemo(
-    () => activeBookingsList.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
-    [activeBookingsList]
+    () => overviewBookings.reduce((acc, b) => acc + b.chefNetPayoutCents, 0),
+    [overviewBookings]
   );
+  const overviewMonthly = useMemo(
+    () =>
+      MONTH_KEYS.map((month) => ({
+        label: month.label,
+        value:
+          overviewBookings
+            .filter((b) => b.date.startsWith(month.key))
+            .reduce((acc, b) => acc + b.totalPriceCents, 0) / 100,
+      })),
+    [overviewBookings]
+  );
+  const overviewStatus = useMemo(
+    () =>
+      Object.entries(
+        overviewBookings.reduce<Record<string, number>>((acc, booking) => {
+          acc[booking.status] = (acc[booking.status] ?? 0) + 1;
+          return acc;
+        }, {})
+      )
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 6)
+        .map(([status, count]) => ({ label: status.slice(0, 8), value: count })),
+    [overviewBookings]
+  );
+  const averageTicket = overviewBookings.length
+    ? gmvTotalCents / overviewBookings.length / 100
+    : 0;
   const gmvTotal = fromCents(gmvTotalCents);
   const commissionsTotal = fromCents(Math.max(0, commissionsTotalCents));
   const chefNetTotal = fromCents(chefNetTotalCents);
@@ -394,6 +490,34 @@ export default function AdminSaaSScreen() {
               {/* 1. VISÃO GERAL */}
               {mod === 'overview' ? (
                 <View style={styles.gap16}>
+                  <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                    <Text style={[styles.cardHead, { color: palette.text }]}>Recorte executivo</Text>
+                    <Divider />
+                    <View style={{ padding: 12, gap: 8 }}>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                        {OVERVIEW_PERIODS.map((period) => (
+                          <Chip
+                            key={period.id}
+                            label={period.label}
+                            selected={overviewPeriod === period.id}
+                            onPress={() => setOverviewPeriod(period.id)}
+                          />
+                        ))}
+                      </ScrollView>
+                      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                        <Chip label="Todas as cidades" selected={overviewCity === 'all'} onPress={() => setOverviewCity('all')} />
+                        {overviewCities.slice(0, 10).map((city) => (
+                          <Chip key={city} label={city} selected={overviewCity === city} onPress={() => setOverviewCity(city)} />
+                        ))}
+                      </ScrollView>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        <Chip label="Todas as modalidades" selected={overviewFlow === 'all'} onPress={() => setOverviewFlow('all')} />
+                        <Chip label="Presencial" selected={overviewFlow === 'presencial'} onPress={() => setOverviewFlow('presencial')} />
+                        <Chip label="Entrega" selected={overviewFlow === 'entrega'} onPress={() => setOverviewFlow('entrega')} />
+                      </View>
+                    </View>
+                  </View>
+
                   <View style={styles.kpiRow}>
                     <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
                       <Text style={[styles.sub, { color: palette.textMuted }]}>Volume total (GMV)</Text>
@@ -418,6 +542,38 @@ export default function AdminSaaSScreen() {
                       <Text style={[styles.kpiVal, { color: palette.warning }]}>
                         {formatBRL(payoutsPendingTotal)}
                       </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.kpiRow}>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Ticket médio filtrado</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{formatBRL(averageTicket)}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Reservas no recorte</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>{overviewBookings.length}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Cancelamentos</Text>
+                      <Text style={[styles.kpiVal, { color: palette.danger }]}>{cancelledBookings.length}</Text>
+                    </View>
+                    <View style={[styles.kpiCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.sub, { color: palette.textMuted }]}>Clientes ativos</Text>
+                      <Text style={[styles.kpiVal, { color: palette.text }]}>
+                        {adminClients.filter((client) => client.status === 'ativo').length}/{adminClients.length}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+                    <View style={[styles.tableCard, { flexGrow: 1, flexBasis: 360, backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.cardHead, { color: palette.text }]}>GMV por mês (recorte)</Text>
+                      <AdminBarChart data={overviewMonthly} />
+                    </View>
+                    <View style={[styles.tableCard, { flexGrow: 1, flexBasis: 300, backgroundColor: palette.surface, borderColor: palette.border }]}>
+                      <Text style={[styles.cardHead, { color: palette.text }]}>Distribuição por status</Text>
+                      <AdminBarChart data={overviewStatus} valuePrefix="#" />
                     </View>
                   </View>
 
@@ -881,58 +1037,46 @@ export default function AdminSaaSScreen() {
                 </View>
               ) : null}
 
-              {/* 11. AVALIAÇÕES */}
-              {mod === 'reviews' ? (
-                <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  {reviews.slice(0, 15).map((rev) => (
-                    <View key={rev.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.cellTitle, { color: palette.text }]}>
-                          {rev.authorName} · ★ {rev.rating.toFixed(1)}
-                        </Text>
-                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{rev.comment}</Text>
-                      </View>
-                      <Button
-                        label={rev.visible ? 'Ocultar' : 'Exibir'}
-                        size="sm"
-                        variant="outline"
-                        onPress={() => toggleReviewVisibility(rev.id)}
-                      />
-                    </View>
-                  ))}
-                </View>
-              ) : null}
+              {/* 11. AVALIAÇÕES — módulo V4 */}
+              {mod === 'reviews' ? <ReviewsModule /> : null}
 
-              {/* 12. SUPORTE */}
-              {mod === 'support' ? (
+              {/* 12. SUPORTE — central V4 */}
+              {mod === 'support' ? <SupportModule /> : null}
+
+              {/* 12b. EMPRESAS */}
+              {mod === 'companies' ? <CompaniesModule /> : null}
+
+              {/* 12c. CAMPANHAS */}
+              {mod === 'marketing' ? <MarketingModule /> : null}
+
+              {/* 12d. PEDIDOS UNIFICADOS */}
+              {mod === 'orders' ? <OrdersModule /> : null}
+
+              {/* 12e. ENTREGADORES */}
+              {mod === 'couriers' ? <CouriersModule /> : null}
+
+              {/* 12f. EVENTOS E EQUIPES */}
+              {mod === 'events_teams' ? <EventsTeamsModule /> : null}
+
+              {/* 12g. DADOS E MIGRAÇÃO */}
+              {mod === 'data_migration' ? <DataMigrationModule /> : null}
+
+              {/* 12h. CATÁLOGO */}
+              {mod === 'catalog' ? (
                 <View style={[styles.tableCard, { backgroundColor: palette.surface, borderColor: palette.border }]}>
-                  {supportTickets.map((t) => (
-                    <View key={t.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
+                  <Text style={[styles.cellTitle, { color: palette.text, padding: 14 }]}>
+                    Catálogo gastronômico demonstrativo
+                  </Text>
+                  <Text style={[styles.sub, { color: palette.textSecondary, paddingHorizontal: 14, paddingBottom: 10 }]}>
+                    {categories.length} categorias · {dishes.length} pratos. Edição detalhada disponível nos módulos Categorias e Serviços; exclusões são bloqueadas quando há histórico.
+                  </Text>
+                  {categories.slice(0, 20).map((category) => (
+                    <View key={category.id} style={[styles.tableRow, { borderBottomColor: palette.border }]}>
                       <View style={{ flex: 1 }}>
-                        <Text style={[styles.cellTitle, { color: palette.text }]}>
-                          {t.requester} ({t.role})
-                        </Text>
-                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{t.subject}</Text>
+                        <Text style={[styles.cellTitle, { color: palette.text }]}>{category.name}</Text>
+                        <Text style={[styles.sub, { color: palette.textSecondary }]}>{category.description}</Text>
                       </View>
-                      <StatusPill
-                        label={t.status}
-                        tone={t.status === 'fechado' ? 'success' : t.status === 'aberto' ? 'warning' : 'info'}
-                      />
-                      {t.status === 'aberto' ? (
-                        <Button
-                          label="Responder"
-                          size="sm"
-                          onPress={() => updateSupportTicketStatus(t.id, 'respondido')}
-                        />
-                      ) : null}
-                      {t.status !== 'fechado' ? (
-                        <Button
-                          label="Encerrar"
-                          size="sm"
-                          variant="outline"
-                          onPress={() => updateSupportTicketStatus(t.id, 'fechado')}
-                        />
-                      ) : null}
+                      <StatusPill label={category.active ? 'Ativa' : 'Arquivada'} tone={category.active ? 'success' : 'neutral'} />
                     </View>
                   ))}
                 </View>
@@ -1279,11 +1423,56 @@ export default function AdminSaaSScreen() {
                     </View>
                   </View>
                   <Divider />
+                  <View style={{ gap: 8 }}>
+                    <Text style={[styles.cellTitle, { color: palette.text }]}>Versionamento de configurações</Text>
+                    <Text style={[styles.sub, { color: palette.textMuted }]}>
+                      {settingsVersions.length} versões registradas. Contratações antigas preservam os valores da época.
+                    </Text>
+                    {settingsVersions.slice(0, 4).map((version) => (
+                      <View key={version.id} style={[styles.rowBetween, { borderTopWidth: 1, borderTopColor: palette.border, paddingTop: 6 }]}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.cellTxt, { color: palette.text }]}>v{version.version} · {version.summary}</Text>
+                          <Text style={[styles.sub, { color: palette.textMuted }]}>
+                            {version.createdAt.slice(0, 16).replace('T', ' ')} · {version.actorRole}
+                          </Text>
+                        </View>
+                        <StatusPill
+                          label={`${version.settings.commissionPercent}% comissão`}
+                          tone="neutral"
+                        />
+                      </View>
+                    ))}
+                    <Button
+                      label="Salvar versão das configurações"
+                      variant="outline"
+                      size="sm"
+                      icon="save-outline"
+                      onPress={() => {
+                        saveSettingsVersion(
+                          platformSettings,
+                          'Snapshot manual do Admin',
+                          activeAdminRole
+                        );
+                        logAdminAction({
+                          actorRole: activeAdminRole,
+                          action: 'SETTINGS_VERSION_SAVED',
+                          entity: 'platform_settings',
+                          entityId: String(settingsVersions.length + 1),
+                          summary: 'Snapshot manual das configurações.',
+                        });
+                        showToast('Versão salva', 'Configurações versionadas localmente.', 'success');
+                      }}
+                    />
+                  </View>
+                  <Divider />
                   <Button
                     label="Restaurar dados da demonstração"
                     variant="danger"
                     icon="refresh-outline"
-                    onPress={() => resetDemoData()}
+                    onPress={async () => {
+                      await resetDemoData();
+                      await resetV4Data();
+                    }}
                   />
                 </View>
               ) : null}

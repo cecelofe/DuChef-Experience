@@ -654,7 +654,16 @@ export interface ConsentRecord {
   recordedAt: string;
 }
 
-export type AdminRole = 'super_admin' | 'operacoes' | 'financeiro' | 'suporte_seguranca';
+export type AdminRole =
+  | 'super_admin'
+  | 'operacoes'
+  | 'financeiro'
+  | 'atendimento'
+  | 'marketing'
+  | 'verificacao'
+  | 'seguranca'
+  | 'auditoria'
+  | 'suporte_seguranca';
 
 export interface AuditLogEntry {
   id: string;

@@ -15,6 +15,7 @@ import { PageHeader, ScreenScroll, SectionCard, TwoColumn } from '@/src/componen
 import { SemanticIcon } from '@/src/components/ui/GastronomyIcon';
 import { validateCoupon } from '@/src/services/pricing';
 import { useCart } from '@/src/store/CartContext';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, formatCentsBRL, Radii } from '@/src/theme/tokens';
 import { FulfillmentMode } from '@/src/types/duchef';
@@ -51,6 +52,7 @@ export default function CartScreen() {
     orders,
     placeOrder,
   } = useCart();
+  const { addCartOrder } = useDemoData();
 
   const [step, setStep] = useState<Step>('cart');
   const [couponInput, setCouponInput] = useState('');
@@ -98,6 +100,12 @@ export default function CartScreen() {
   const confirmOrder = () => {
     if (items.length === 0) return;
     const code = createOrderCode();
+    const orderNotes = [
+      notes.trim(),
+      scheduledDate.trim() ? `Agendado para ${scheduledDate.trim()} ${scheduledTime.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
     placeOrder({
       code,
       items: items.map((item) => ({ ...item })),
@@ -108,12 +116,29 @@ export default function CartScreen() {
       totalCents,
       fulfillmentMode,
       paymentMethod,
-      notes: [
-        notes.trim(),
-        scheduledDate.trim() ? `Agendado para ${scheduledDate.trim()} ${scheduledTime.trim()}` : '',
-      ]
-        .filter(Boolean)
-        .join(' · '),
+      notes: orderNotes,
+    });
+    // V4: mirror the demo checkout into the shared local repository so Admin,
+    // client history and migration exports see the same order.
+    addCartOrder({
+      code,
+      clientName: userProfile.name,
+      city: userProfile.city,
+      items: items.map((item) => ({
+        dishId: item.dishId,
+        name: item.name,
+        quantity: item.quantity,
+        unitPriceCents: item.unitPriceCents,
+      })),
+      subtotalCents,
+      deliveryFeeCents,
+      serviceFeeCents,
+      discountCents,
+      totalCents,
+      fulfillmentMode,
+      paymentStatus: 'simulado_pago',
+      status: 'confirmado',
+      notes: orderNotes || 'Pedido criado na sacola demo.',
     });
     setPlacedCode(code);
     setStep('success');

@@ -16,6 +16,7 @@ import { DEMO_LOCATIONS } from '@/src/data/seed';
 import { useResponsive } from '@/src/hooks/useResponsive';
 import { useCart } from '@/src/store/CartContext';
 import { DemoNetworkMode, useDemoRuntime } from '@/src/store/DemoRuntimeContext';
+import { useDemoData } from '@/src/store/DemoDataContext';
 import { useDuChef } from '@/src/store/DuChefContext';
 import { Fonts, Radii } from '@/src/theme/tokens';
 import { Booking, LiveTrackingSession, ProSettings, UserProfile, UserRole } from '@/src/types/duchef';
@@ -351,6 +352,15 @@ const SCENARIOS: DemoScenario[] = [
     resolve: () => '/kitchen',
   },
   {
+    id: 'estoque-chef',
+    title: 'Estoque e fichas técnicas',
+    description: 'Lotes, validade, receitas, custos e lista de compras do Pro.',
+    icon: 'estoque',
+    role: 'pro',
+    group: 'Profissional',
+    resolve: () => '/pro-inventory',
+  },
+  {
     id: 'carteira',
     title: 'Carteira profissional',
     description: 'Saldo disponível, extrato e repasses demo.',
@@ -376,6 +386,42 @@ const SCENARIOS: DemoScenario[] = [
     role: 'admin',
     group: 'Administração',
     resolve: () => '/admin',
+  },
+  {
+    id: 'empresas-admin',
+    title: 'Empresas e centros de custo',
+    description: 'Contas corporativas, limites, usuários e aprovações.',
+    icon: 'empresas',
+    role: 'admin',
+    group: 'Administração',
+    resolve: () => '/admin?module=companies',
+  },
+  {
+    id: 'marketing-admin',
+    title: 'Campanhas de marketing',
+    description: 'Banners, ofertas e conteúdo refletindo na Home do cliente.',
+    icon: 'ia',
+    role: 'admin',
+    group: 'Administração',
+    resolve: () => '/admin?module=marketing',
+  },
+  {
+    id: 'entregador-demo',
+    title: 'Painel do entregador',
+    description: 'Fila, aceite, retirada, rota, PIN e ganhos demonstrativos.',
+    icon: 'delivery',
+    role: 'admin',
+    group: 'Administração',
+    resolve: () => '/courier',
+  },
+  {
+    id: 'dados-migracao',
+    title: 'Dados e migração',
+    description: 'Inventário, exportação JSON/CSV/SQL e dry-run offline.',
+    icon: 'pdf',
+    role: 'admin',
+    group: 'Administração',
+    resolve: () => '/admin?module=data_migration',
   },
   {
     id: 'auditoria',
@@ -517,6 +563,7 @@ export default function DemoCenterScreen() {
     showToast,
   } = useDuChef();
   const { clearCart } = useCart();
+  const { resetV4Data } = useDemoData();
   const { networkMode, setNetworkMode, activeScenarioId, setActiveScenarioId, resetRuntime } =
     useDemoRuntime();
 
@@ -545,6 +592,7 @@ export default function DemoCenterScreen() {
 
   const handleReset = async () => {
     await resetDemoData();
+    await resetV4Data();
     clearCart();
     resetRuntime();
     setResetModal(false);
